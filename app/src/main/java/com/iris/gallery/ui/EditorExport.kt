@@ -333,7 +333,7 @@ internal suspend fun renderEditedBitmapToBytes(
         adjusted
     }
     renderBrushes(resized, strokes, crop)
-    renderTextOverlays(resized, textOverlays, crop)
+    renderTextOverlays(context, resized, textOverlays, crop)
 
     val startQuality = quality.coerceIn(1, 100)
     val bos = java.io.ByteArrayOutputStream()
@@ -654,7 +654,7 @@ private fun renderBrushes(target: Bitmap, strokes: List<BrushStroke>, crop: Rect
     }
 }
 
-private fun renderTextOverlays(target: Bitmap, overlays: List<TextOverlay>, crop: RectF) {
+private fun renderTextOverlays(context: Context, target: Bitmap, overlays: List<TextOverlay>, crop: RectF) {
     if (overlays.isEmpty()) return
     val canvas = Canvas(target)
     overlays.forEach { overlay ->
@@ -665,7 +665,7 @@ private fun renderTextOverlays(target: Bitmap, overlays: List<TextOverlay>, crop
             color = overlay.color
             textSize = pxSize.coerceAtLeast(16f)
             textAlign = Paint.Align.CENTER
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            typeface = resolveEditorTypeface(context, overlay.fontKey, overlay.bold, overlay.italic)
         }
         val bounds = android.graphics.Rect()
         textPaint.getTextBounds(overlay.text, 0, overlay.text.length, bounds)
@@ -688,7 +688,7 @@ private fun renderTextOverlays(target: Bitmap, overlays: List<TextOverlay>, crop
             canvas.drawRoundRect(bgRect, actualPxSize * 0.25f, actualPxSize * 0.25f, bgPaint)
         }
         val textY = y + bounds.height() / 2f - bounds.bottom
-        canvas.drawText(overlay.text, x, textY, textPaint)
+        drawStyledEditorText(canvas, overlay.text, x, textY, textPaint, overlay.outlineColor)
         canvas.restore()
     }
 }

@@ -1082,4 +1082,15 @@
     <string name="settings_auto_landscape_video_desc">Automatically switch to landscape when opening a widescreen video</string>
     <string name="editor_export_quality_title">Quality</string>
     <string name="editor_clear_text">Clear text</string>
+    <string name="editor_text_font">Font</string>
+    <string name="editor_text_font_dialog_title">Select font</string>
+    <string name="editor_text_font_import">Import font (.ttf / .otf)</string>
+    <string name="editor_text_font_imported">Font imported: %1$s</string>
+    <string name="editor_text_font_import_failed">Could not load font file. Please select a valid .ttf or .otf file.</string>
+    <string name="editor_text_bold_short">B</string>
+    <string name="editor_text_italic_short">I</string>
+    <string name="editor_text_outline_short">Outline</string>
+    <string name="editor_text_outline_off">Off</string>
+    <string name="editor_text_outline_dark">Dark</string>
+    <string name="editor_text_outline_light">Light</string>
 </resources>

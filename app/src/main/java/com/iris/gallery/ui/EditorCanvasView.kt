@@ -42,7 +42,11 @@ data class TextOverlay(
     var color: Int = android.graphics.Color.WHITE,
     var bgColor: Int = android.graphics.Color.argb(160, 0, 0, 0),
     var textSizeRatio: Float = 0.05f,
-    var rotationDeg: Float = 0f
+    var rotationDeg: Float = 0f,
+    var fontKey: String = EDITOR_FONT_DEFAULT,
+    var bold: Boolean = true,
+    var italic: Boolean = false,
+    var outlineColor: Int = 0
 )
 
 private enum class TextGesture { NONE, DRAG, RESIZE, ROTATE }
@@ -70,6 +74,7 @@ class EditorCanvasView(context: Context) : View(context) {
     var selectedTextId: Long? = null; set(value) { field = value; invalidate() }
     var onTextSelected: ((TextOverlay?) -> Unit)? = null
     var onTextTransformed: ((TextOverlay) -> Unit)? = null
+    var onTextTransformCommitted: ((TextOverlay) -> Unit)? = null
     private var isDraggingText = false
     private var draggedTextOverlay: TextOverlay? = null
     private var textGesture = TextGesture.NONE
@@ -421,7 +426,7 @@ class EditorCanvasView(context: Context) : View(context) {
         color = overlay.color
         textSize = overlayPxSize(overlay).coerceAtLeast(14f)
         textAlign = Paint.Align.CENTER
-        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        typeface = resolveEditorTypeface(context, overlay.fontKey, overlay.bold, overlay.italic)
     }
 
     private fun overlayPxSize(overlay: TextOverlay): Float = (overlay.textSizeRatio / visibleWidth()) * destination.width()
@@ -482,7 +487,7 @@ class EditorCanvasView(context: Context) : View(context) {
                 canvas.drawRoundRect(bgRect, pxSize * 0.25f, pxSize * 0.25f, bgPaint)
             }
             val textY = vy + bounds.height() / 2f - bounds.bottom
-            canvas.drawText(overlay.text, vx, textY, textPaint)
+            drawStyledEditorText(canvas, overlay.text, vx, textY, textPaint, overlay.outlineColor)
             canvas.restore()
         }
     }
@@ -541,14 +546,37 @@ class EditorCanvasView(context: Context) : View(context) {
         canvas.restore()
     }
 
-    fun addTextOverlay(text: String, color: Int, bgColor: Int, sizeRatio: Float): TextOverlay {
+    fun normalizedOverlayPosition(overlay: TextOverlay): Pair<Float, Float> {
+        val nx = ((overlay.x - visibleLeft()) / visibleWidth()).coerceIn(0.05f, 0.95f)
+        val ny = ((overlay.y - visibleTop()) / visibleHeight()).coerceIn(0.05f, 0.95f)
+        return nx to ny
+    }
+
+    fun addTextOverlay(
+        text: String,
+        color: Int,
+        bgColor: Int,
+        sizeRatio: Float,
+        fontKey: String = EDITOR_FONT_DEFAULT,
+        bold: Boolean = true,
+        italic: Boolean = false,
+        outlineColor: Int = 0,
+        normX: Float = 0.5f,
+        normY: Float = 0.5f,
+        rotationDeg: Float = 0f,
+    ): TextOverlay {
         val overlay = TextOverlay(
             text = text,
-            x = visibleLeft() + visibleWidth() / 2f,
-            y = visibleTop() + visibleHeight() / 2f,
+            x = visibleLeft() + visibleWidth() * normX.coerceIn(0.05f, 0.95f),
+            y = visibleTop() + visibleHeight() * normY.coerceIn(0.05f, 0.95f),
             color = color,
             bgColor = bgColor,
-            textSizeRatio = sizeRatio
+            textSizeRatio = sizeRatio,
+            rotationDeg = normalizeAngle(rotationDeg),
+            fontKey = fontKey,
+            bold = bold,
+            italic = italic,
+            outlineColor = outlineColor,
         )
         session.textOverlays.add(overlay)
         selectedTextId = overlay.id
@@ -556,12 +584,25 @@ class EditorCanvasView(context: Context) : View(context) {
         return overlay
     }
 
-    fun updateSelectedText(text: String, color: Int, bgColor: Int, sizeRatio: Float) {
+    fun updateSelectedText(
+        text: String,
+        color: Int,
+        bgColor: Int,
+        sizeRatio: Float,
+        fontKey: String = EDITOR_FONT_DEFAULT,
+        bold: Boolean = true,
+        italic: Boolean = false,
+        outlineColor: Int = 0,
+    ) {
         val overlay = session.textOverlays.find { it.id == selectedTextId } ?: return
         overlay.text = text
         overlay.color = color
         overlay.bgColor = bgColor
         overlay.textSizeRatio = sizeRatio
+        overlay.fontKey = fontKey
+        overlay.bold = bold
+        overlay.italic = italic
+        overlay.outlineColor = outlineColor
         invalidate()
     }
 
@@ -909,7 +950,10 @@ class EditorCanvasView(context: Context) : View(context) {
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (textGesture != TextGesture.NONE) {
-                    session.textOverlays.find { it.id == selectedTextId }?.let { onTextTransformed?.invoke(it) }
+                    session.textOverlays.find { it.id == selectedTextId }?.let {
+                        onTextTransformed?.invoke(it)
+                        onTextTransformCommitted?.invoke(it)
+                    }
                 }
                 isDraggingText = false
                 draggedTextOverlay = null

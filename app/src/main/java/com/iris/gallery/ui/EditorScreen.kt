@@ -140,6 +140,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -376,9 +377,61 @@ fun EditorScreen(
     var textColor by remember { mutableIntStateOf(editorPrefs.getInt("last_text_color", android.graphics.Color.WHITE)) }
     var textBgStyle by remember { mutableIntStateOf(editorPrefs.getInt("last_text_bg_style", 2).coerceIn(0, 2)) }
     var textSizeRatio by remember { mutableFloatStateOf(editorPrefs.getFloat("last_text_size_ratio", 0.05f).coerceIn(0.02f, 0.24f)) }
+    var textFontKey by remember {
+        val saved = editorPrefs.getString("last_text_font_key", EDITOR_FONT_DEFAULT).orEmpty()
+        mutableStateOf(if (isValidEditorFontKey(context, saved)) saved else EDITOR_FONT_DEFAULT)
+    }
+    var textBold by remember { mutableStateOf(editorPrefs.getBoolean("last_text_bold", true)) }
+    var textItalic by remember { mutableStateOf(editorPrefs.getBoolean("last_text_italic", false)) }
+    var textOutlineStyle by remember { mutableIntStateOf(editorPrefs.getInt("last_text_outline_style", 0).coerceIn(0, 2)) }
+    var lastTextX by remember { mutableFloatStateOf(editorPrefs.getFloat("last_text_x", 0.5f).coerceIn(0.05f, 0.95f)) }
+    var lastTextY by remember { mutableFloatStateOf(editorPrefs.getFloat("last_text_y", 0.5f).coerceIn(0.05f, 0.95f)) }
+    var lastTextRotation by remember { mutableFloatStateOf(editorPrefs.getFloat("last_text_rotation", 0f)) }
+    var availableFonts by remember { mutableStateOf(listEditorFonts(context)) }
+    var showFontPickerDialog by remember { mutableStateOf(false) }
     var webpQuality by remember { mutableIntStateOf(editorPrefs.getInt("webp_quality", ExportFormat.WEBP.defaultQuality).coerceIn(70, 100)) }
     var jpegQuality by remember { mutableIntStateOf(editorPrefs.getInt("jpeg_quality", ExportFormat.JPEG.defaultQuality).coerceIn(70, 100)) }
     var showTextInputDialog by remember { mutableStateOf(false) }
+    val computedOutlineColor = when (textOutlineStyle) {
+        1 -> android.graphics.Color.BLACK
+        2 -> android.graphics.Color.WHITE
+        else -> 0
+    }
+    val fontPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val imported = importEditorFont(context, uri)
+        if (imported != null) {
+            availableFonts = listEditorFonts(context)
+            textFontKey = imported.key
+            editorPrefs.edit().putString("last_text_font_key", imported.key).apply()
+            val overlay = selectedOverlay
+            if (overlay != null) {
+                val bgColor = when (textBgStyle) {
+                    0 -> 0
+                    1 -> android.graphics.Color.WHITE
+                    else -> android.graphics.Color.argb(160, 0, 0, 0)
+                }
+                editorView?.updateSelectedText(
+                    overlay.text, textColor, bgColor, textSizeRatio,
+                    imported.key, textBold, textItalic, computedOutlineColor
+                )
+                selectedOverlay = editorView?.session?.textOverlays?.find { it.id == overlay.id }?.copy()
+            }
+            Toast.makeText(
+                context,
+                context.getString(R.string.editor_text_font_imported, imported.label),
+                Toast.LENGTH_SHORT
+            ).show()
+        } else {
+            Toast.makeText(
+                context,
+                context.getString(R.string.editor_text_font_import_failed),
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
     var cropPreset by remember { mutableStateOf("Manual") }
 
     val baseWidth = if (rotation == 90 || rotation == 270) image.height else image.width
@@ -488,16 +541,45 @@ fun EditorScreen(
                             if (overlay != null) {
                                 textColor = overlay.color
                                 textSizeRatio = overlay.textSizeRatio
+                                textFontKey = overlay.fontKey
+                                textBold = overlay.bold
+                                textItalic = overlay.italic
+                                textOutlineStyle = when (overlay.outlineColor) {
+                                    android.graphics.Color.BLACK -> 1
+                                    android.graphics.Color.WHITE -> 2
+                                    else -> 0
+                                }
                                 textBgStyle = when (overlay.bgColor) {
                                     0 -> 0
                                     android.graphics.Color.WHITE -> 1
                                     else -> 2
                                 }
+                                val (nx, ny) = view.normalizedOverlayPosition(overlay)
+                                lastTextX = nx
+                                lastTextY = ny
+                                lastTextRotation = overlay.rotationDeg
                             }
                         }
                         view.onTextTransformed = { overlay ->
                             selectedOverlay = overlay.copy()
                             textSizeRatio = overlay.textSizeRatio
+                            lastTextRotation = overlay.rotationDeg
+                            val (nx, ny) = view.normalizedOverlayPosition(overlay)
+                            lastTextX = nx
+                            lastTextY = ny
+                        }
+                        view.onTextTransformCommitted = { overlay ->
+                            val (nx, ny) = view.normalizedOverlayPosition(overlay)
+                            lastTextX = nx
+                            lastTextY = ny
+                            textSizeRatio = overlay.textSizeRatio
+                            lastTextRotation = overlay.rotationDeg
+                            editorPrefs.edit()
+                                .putFloat("last_text_size_ratio", overlay.textSizeRatio)
+                                .putFloat("last_text_x", nx)
+                                .putFloat("last_text_y", ny)
+                                .putFloat("last_text_rotation", overlay.rotationDeg)
+                                .apply()
                         }
                         view.onZoomChanged = { zoom ->
                             canvasZoom = zoom
@@ -689,13 +771,68 @@ fun EditorScreen(
                 textColor = textColor,
                 textBgStyle = textBgStyle,
                 textSizeRatio = textSizeRatio,
+                textFontLabel = fontDisplayName(context, textFontKey),
+                textBold = textBold,
+                textItalic = textItalic,
+                textOutlineStyle = textOutlineStyle,
                 onOpenTextInput = { showTextInputDialog = true },
+                onOpenFontPicker = {
+                    availableFonts = listEditorFonts(context)
+                    showFontPickerDialog = true
+                },
+                onToggleTextBold = {
+                    val next = !textBold
+                    textBold = next
+                    editorPrefs.edit().putBoolean("last_text_bold", next).apply()
+                    val overlay = selectedOverlay
+                    if (overlay != null) {
+                        editorView?.updateSelectedText(
+                            overlay.text, textColor, computedTextBg, textSizeRatio,
+                            textFontKey, next, textItalic, computedOutlineColor
+                        )
+                        selectedOverlay = editorView?.session?.textOverlays?.find { it.id == overlay.id }?.copy()
+                    }
+                },
+                onToggleTextItalic = {
+                    val next = !textItalic
+                    textItalic = next
+                    editorPrefs.edit().putBoolean("last_text_italic", next).apply()
+                    val overlay = selectedOverlay
+                    if (overlay != null) {
+                        editorView?.updateSelectedText(
+                            overlay.text, textColor, computedTextBg, textSizeRatio,
+                            textFontKey, textBold, next, computedOutlineColor
+                        )
+                        selectedOverlay = editorView?.session?.textOverlays?.find { it.id == overlay.id }?.copy()
+                    }
+                },
+                onCycleTextOutline = {
+                    val nextStyle = (textOutlineStyle + 1) % 3
+                    textOutlineStyle = nextStyle
+                    editorPrefs.edit().putInt("last_text_outline_style", nextStyle).apply()
+                    val nextOutline = when (nextStyle) {
+                        1 -> android.graphics.Color.BLACK
+                        2 -> android.graphics.Color.WHITE
+                        else -> 0
+                    }
+                    val overlay = selectedOverlay
+                    if (overlay != null) {
+                        editorView?.updateSelectedText(
+                            overlay.text, textColor, computedTextBg, textSizeRatio,
+                            textFontKey, textBold, textItalic, nextOutline
+                        )
+                        selectedOverlay = editorView?.session?.textOverlays?.find { it.id == overlay.id }?.copy()
+                    }
+                },
                 onTextColorChange = { c ->
                     textColor = c
                     editorPrefs.edit().putInt("last_text_color", c).apply()
                     val overlay = selectedOverlay
                     if (overlay != null) {
-                        editorView?.updateSelectedText(overlay.text, c, computedTextBg, textSizeRatio)
+                        editorView?.updateSelectedText(
+                            overlay.text, c, computedTextBg, textSizeRatio,
+                            textFontKey, textBold, textItalic, computedOutlineColor
+                        )
                         selectedOverlay = editorView?.session?.textOverlays?.find { it.id == overlay.id }?.copy()
                     }
                 },
@@ -710,7 +847,10 @@ fun EditorScreen(
                     }
                     val overlay = selectedOverlay
                     if (overlay != null) {
-                        editorView?.updateSelectedText(overlay.text, textColor, bgColor, textSizeRatio)
+                        editorView?.updateSelectedText(
+                            overlay.text, textColor, bgColor, textSizeRatio,
+                            textFontKey, textBold, textItalic, computedOutlineColor
+                        )
                         selectedOverlay = editorView?.session?.textOverlays?.find { it.id == overlay.id }?.copy()
                     }
                 },
@@ -719,11 +859,16 @@ fun EditorScreen(
                     editorPrefs.edit().putFloat("last_text_size_ratio", size).apply()
                     val overlay = selectedOverlay
                     if (overlay != null) {
-                        editorView?.updateSelectedText(overlay.text, textColor, computedTextBg, size)
+                        editorView?.updateSelectedText(
+                            overlay.text, textColor, computedTextBg, size,
+                            textFontKey, textBold, textItalic, computedOutlineColor
+                        )
                         selectedOverlay = editorView?.session?.textOverlays?.find { it.id == overlay.id }?.copy()
                     }
                 },
                 onResetTextRotation = {
+                    lastTextRotation = 0f
+                    editorPrefs.edit().putFloat("last_text_rotation", 0f).apply()
                     editorView?.setSelectedTextRotation(0f)
                     selectedOverlay = editorView?.session?.textOverlays?.find { it.id == selectedOverlay?.id }?.copy()
                 },
@@ -994,17 +1139,72 @@ fun EditorScreen(
                         .putInt("last_text_color", textColor)
                         .putInt("last_text_bg_style", textBgStyle)
                         .putFloat("last_text_size_ratio", textSizeRatio)
+                        .putString("last_text_font_key", textFontKey)
+                        .putBoolean("last_text_bold", textBold)
+                        .putBoolean("last_text_italic", textItalic)
+                        .putInt("last_text_outline_style", textOutlineStyle)
+                        .putFloat("last_text_x", lastTextX)
+                        .putFloat("last_text_y", lastTextY)
+                        .putFloat("last_text_rotation", lastTextRotation)
                         .apply()
                     if (selectedOverlay != null) {
-                        editorView?.updateSelectedText(clean, textColor, computedTextBg, textSizeRatio)
+                        editorView?.updateSelectedText(
+                            clean, textColor, computedTextBg, textSizeRatio,
+                            textFontKey, textBold, textItalic, computedOutlineColor
+                        )
                         selectedOverlay = editorView?.session?.textOverlays?.find { it.id == selectedOverlay?.id }?.copy()
                     } else {
-                        val added = editorView?.addTextOverlay(clean, textColor, computedTextBg, textSizeRatio)
+                        val added = editorView?.addTextOverlay(
+                            clean, textColor, computedTextBg, textSizeRatio,
+                            textFontKey, textBold, textItalic, computedOutlineColor,
+                            lastTextX, lastTextY, lastTextRotation
+                        )
                         selectedOverlay = added?.copy()
                     }
                 }
                 showTextInputDialog = false
             }
+        )
+    }
+
+    if (showFontPickerDialog) {
+        TextFontPickerDialog(
+            context = context,
+            fonts = availableFonts,
+            selectedFontKey = textFontKey,
+            onSelect = { fontKey ->
+                textFontKey = fontKey
+                editorPrefs.edit().putString("last_text_font_key", fontKey).apply()
+                val overlay = selectedOverlay
+                if (overlay != null) {
+                    editorView?.updateSelectedText(
+                        overlay.text, textColor, computedTextBg, textSizeRatio,
+                        fontKey, textBold, textItalic, computedOutlineColor
+                    )
+                    selectedOverlay = editorView?.session?.textOverlays?.find { it.id == overlay.id }?.copy()
+                }
+                showFontPickerDialog = false
+            },
+            onImportClick = {
+                fontPickerLauncher.launch(arrayOf("*/*"))
+            },
+            onDeleteCustomFont = { fontKey ->
+                deleteEditorFont(context, fontKey)
+                availableFonts = listEditorFonts(context)
+                if (textFontKey == fontKey) {
+                    textFontKey = EDITOR_FONT_DEFAULT
+                    editorPrefs.edit().putString("last_text_font_key", EDITOR_FONT_DEFAULT).apply()
+                    val overlay = selectedOverlay
+                    if (overlay != null) {
+                        editorView?.updateSelectedText(
+                            overlay.text, textColor, computedTextBg, textSizeRatio,
+                            EDITOR_FONT_DEFAULT, textBold, textItalic, computedOutlineColor
+                        )
+                        selectedOverlay = editorView?.session?.textOverlays?.find { it.id == overlay.id }?.copy()
+                    }
+                }
+            },
+            onDismiss = { showFontPickerDialog = false }
         )
     }
 
@@ -1078,6 +1278,32 @@ fun EditorScreen(
                 val crop = RectF(session.crop)
                 val strokes = session.strokes.map { it.copy(points = it.points.toMutableList()) }
                 val textOverlays = session.textOverlays.map { it.copy() }
+                session.textOverlays.lastOrNull()?.let { last ->
+                    val (nx, ny) = editorView?.normalizedOverlayPosition(last) ?: (lastTextX to lastTextY)
+                    val bgStyle = when (last.bgColor) {
+                        0 -> 0
+                        android.graphics.Color.WHITE -> 1
+                        else -> 2
+                    }
+                    val outlineStyle = when (last.outlineColor) {
+                        android.graphics.Color.BLACK -> 1
+                        android.graphics.Color.WHITE -> 2
+                        else -> 0
+                    }
+                    editorPrefs.edit()
+                        .putString("last_text", last.text)
+                        .putInt("last_text_color", last.color)
+                        .putInt("last_text_bg_style", bgStyle)
+                        .putFloat("last_text_size_ratio", last.textSizeRatio)
+                        .putString("last_text_font_key", last.fontKey)
+                        .putBoolean("last_text_bold", last.bold)
+                        .putBoolean("last_text_italic", last.italic)
+                        .putInt("last_text_outline_style", outlineStyle)
+                        .putFloat("last_text_x", nx)
+                        .putFloat("last_text_y", ny)
+                        .putFloat("last_text_rotation", last.rotationDeg)
+                        .apply()
+                }
                 val shouldOverwrite = overwriteOriginal && !image.isRaw
                 val format = if (shouldOverwrite) originalExportFormat else selectedExportFormat
                 val exportQuality = when (format) {
@@ -1983,7 +2209,15 @@ private fun MarkupDeck(
     textColor: Int,
     textBgStyle: Int,
     textSizeRatio: Float,
+    textFontLabel: String,
+    textBold: Boolean,
+    textItalic: Boolean,
+    textOutlineStyle: Int,
     onOpenTextInput: () -> Unit,
+    onOpenFontPicker: () -> Unit,
+    onToggleTextBold: () -> Unit,
+    onToggleTextItalic: () -> Unit,
+    onCycleTextOutline: () -> Unit,
     onTextColorChange: (Int) -> Unit,
     onCycleTextBgStyle: () -> Unit,
     onTextSizeChange: (Float) -> Unit,
@@ -2136,6 +2370,11 @@ private fun MarkupDeck(
                     1 -> stringResource(R.string.editor_text_bg_light)
                     else -> stringResource(R.string.editor_text_bg_dark)
                 }
+                val outlineLabel = when (textOutlineStyle) {
+                    1 -> stringResource(R.string.editor_text_outline_dark)
+                    2 -> stringResource(R.string.editor_text_outline_light)
+                    else -> stringResource(R.string.editor_text_outline_off)
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2149,6 +2388,29 @@ private fun MarkupDeck(
                         label = if (selectedOverlay != null) stringResource(R.string.editor_text_edit) else stringResource(R.string.editor_add_text),
                         selected = true,
                         onClick = onOpenTextInput
+                    )
+                    CompactPillButton(
+                        icon = Icons.Outlined.TextFields,
+                        label = "${stringResource(R.string.editor_text_font)}: $textFontLabel",
+                        onClick = onOpenFontPicker
+                    )
+                    CompactPillButton(
+                        icon = null,
+                        label = stringResource(R.string.editor_text_bold_short),
+                        selected = textBold,
+                        onClick = onToggleTextBold
+                    )
+                    CompactPillButton(
+                        icon = null,
+                        label = stringResource(R.string.editor_text_italic_short),
+                        selected = textItalic,
+                        onClick = onToggleTextItalic
+                    )
+                    CompactPillButton(
+                        icon = null,
+                        label = "${stringResource(R.string.editor_text_outline_short)}: $outlineLabel",
+                        selected = textOutlineStyle != 0,
+                        onClick = onCycleTextOutline
                     )
                     CompactPillButton(
                         icon = null,
@@ -2434,6 +2696,95 @@ private fun TextOverlayInputDialog(
             }
         },
         dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
+    )
+}
+
+@Composable
+private fun TextFontPickerDialog(
+    context: Context,
+    fonts: List<EditorFontOption>,
+    selectedFontKey: String,
+    onSelect: (String) -> Unit,
+    onImportClick: () -> Unit,
+    onDeleteCustomFont: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.editor_text_font_dialog_title)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                fonts.forEach { font ->
+                    val isSelected = font.key == selectedFontKey
+                    val previewFamily = remember(font.key) {
+                        FontFamily(resolveEditorTypeface(context, font.key, bold = false, italic = false))
+                    }
+                    Surface(
+                        selected = isSelected,
+                        onClick = { onSelect(font.key) },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = { onSelect(font.key) }
+                            )
+                            Text(
+                                text = font.label,
+                                fontFamily = previewFamily,
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (font.isCustom) {
+                                IconButton(
+                                    onClick = { onDeleteCustomFont(font.key) },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.Delete,
+                                        contentDescription = stringResource(R.string.action_delete),
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                Button(
+                    onClick = onImportClick,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        Icons.Outlined.TextFields,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.editor_text_font_import))
+                }
+            }
+        },
+        confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.action_cancel))
             }
