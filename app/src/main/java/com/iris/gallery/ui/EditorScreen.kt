@@ -383,20 +383,118 @@ fun EditorScreen(
     }
     var textBold by remember { mutableStateOf(editorPrefs.getBoolean("last_text_bold", true)) }
     var textItalic by remember { mutableStateOf(editorPrefs.getBoolean("last_text_italic", false)) }
-    var textOutlineStyle by remember { mutableIntStateOf(editorPrefs.getInt("last_text_outline_style", 0).coerceIn(0, 2)) }
+    var textUnderline by remember { mutableStateOf(editorPrefs.getBoolean("last_text_underline", false)) }
+    var textOutlineColor by remember {
+        val legacyStyle = editorPrefs.getInt("last_text_outline_style", 0)
+        val fallbackColor = if (legacyStyle == 2) android.graphics.Color.WHITE else android.graphics.Color.BLACK
+        mutableIntStateOf(editorPrefs.getInt("last_text_outline_color", fallbackColor))
+    }
+    var textOutlineWidth by remember {
+        val legacyStyle = editorPrefs.getInt("last_text_outline_style", 0)
+        val fallbackWidth = if (legacyStyle != 0) 0.12f else 0f
+        mutableFloatStateOf(editorPrefs.getFloat("last_text_outline_width", fallbackWidth).coerceIn(0f, 0.28f))
+    }
+    var textShadowColor by remember { mutableIntStateOf(editorPrefs.getInt("last_text_shadow_color", android.graphics.Color.BLACK)) }
+    var textShadowRadius by remember { mutableFloatStateOf(editorPrefs.getFloat("last_text_shadow_radius", 0f).coerceIn(0f, 0.35f)) }
+    var textGradientEnabled by remember { mutableStateOf(editorPrefs.getBoolean("last_text_gradient_enabled", false)) }
+    var textGradientEndColor by remember {
+        mutableIntStateOf(editorPrefs.getInt("last_text_gradient_end_color", android.graphics.Color.parseColor("#FF9800")))
+    }
+    var textGradientDirection by remember { mutableIntStateOf(editorPrefs.getInt("last_text_gradient_dir", 0).coerceIn(0, 2)) }
+    var textOpacity by remember { mutableFloatStateOf(editorPrefs.getFloat("last_text_opacity", 1f).coerceIn(0f, 1f)) }
     var lastTextX by remember { mutableFloatStateOf(editorPrefs.getFloat("last_text_x", 0.5f).coerceIn(0.05f, 0.95f)) }
     var lastTextY by remember { mutableFloatStateOf(editorPrefs.getFloat("last_text_y", 0.5f).coerceIn(0.05f, 0.95f)) }
     var lastTextRotation by remember { mutableFloatStateOf(editorPrefs.getFloat("last_text_rotation", 0f)) }
     var availableFonts by remember { mutableStateOf(listEditorFonts(context)) }
     var showFontPickerDialog by remember { mutableStateOf(false) }
+    var showTextEffectsDialog by remember { mutableStateOf(false) }
     var webpQuality by remember { mutableIntStateOf(editorPrefs.getInt("webp_quality", ExportFormat.WEBP.defaultQuality).coerceIn(70, 100)) }
     var jpegQuality by remember { mutableIntStateOf(editorPrefs.getInt("jpeg_quality", ExportFormat.JPEG.defaultQuality).coerceIn(70, 100)) }
     var showTextInputDialog by remember { mutableStateOf(false) }
-    val computedOutlineColor = when (textOutlineStyle) {
-        1 -> android.graphics.Color.BLACK
-        2 -> android.graphics.Color.WHITE
-        else -> 0
+
+    fun bgColorForStyle(style: Int): Int = when (style) {
+        0 -> 0
+        1 -> android.graphics.Color.WHITE
+        else -> android.graphics.Color.argb(160, 0, 0, 0)
     }
+
+    fun applyAndPersistTextStyle(
+        color: Int = textColor,
+        bgStyle: Int = textBgStyle,
+        sizeRatio: Float = textSizeRatio,
+        fontKey: String = textFontKey,
+        bold: Boolean = textBold,
+        italic: Boolean = textItalic,
+        underline: Boolean = textUnderline,
+        outlineColor: Int = textOutlineColor,
+        outlineWidth: Float = textOutlineWidth,
+        shadowColor: Int = textShadowColor,
+        shadowRadius: Float = textShadowRadius,
+        gradientEnabled: Boolean = textGradientEnabled,
+        gradientEndColor: Int = textGradientEndColor,
+        gradientDirection: Int = textGradientDirection,
+        opacity: Float = textOpacity,
+    ) {
+        val clampedOutline = outlineWidth.coerceIn(0f, 0.28f)
+        val clampedShadow = shadowRadius.coerceIn(0f, 0.35f)
+        val clampedOpacity = opacity.coerceIn(0f, 1f)
+        val clampedDir = gradientDirection.coerceIn(0, 2)
+        textColor = color
+        textBgStyle = bgStyle
+        textSizeRatio = sizeRatio
+        textFontKey = fontKey
+        textBold = bold
+        textItalic = italic
+        textUnderline = underline
+        textOutlineColor = outlineColor
+        textOutlineWidth = clampedOutline
+        textShadowColor = shadowColor
+        textShadowRadius = clampedShadow
+        textGradientEnabled = gradientEnabled
+        textGradientEndColor = gradientEndColor
+        textGradientDirection = clampedDir
+        textOpacity = clampedOpacity
+
+        editorPrefs.edit()
+            .putInt("last_text_color", color)
+            .putInt("last_text_bg_style", bgStyle)
+            .putFloat("last_text_size_ratio", sizeRatio)
+            .putString("last_text_font_key", fontKey)
+            .putBoolean("last_text_bold", bold)
+            .putBoolean("last_text_italic", italic)
+            .putBoolean("last_text_underline", underline)
+            .putInt("last_text_outline_color", outlineColor)
+            .putFloat("last_text_outline_width", clampedOutline)
+            .putInt("last_text_shadow_color", shadowColor)
+            .putFloat("last_text_shadow_radius", clampedShadow)
+            .putBoolean("last_text_gradient_enabled", gradientEnabled)
+            .putInt("last_text_gradient_end_color", gradientEndColor)
+            .putInt("last_text_gradient_dir", clampedDir)
+            .putFloat("last_text_opacity", clampedOpacity)
+            .apply()
+
+        val overlay = selectedOverlay ?: return
+        editorView?.updateSelectedText(
+            text = overlay.text,
+            color = color,
+            bgColor = bgColorForStyle(bgStyle),
+            sizeRatio = sizeRatio,
+            fontKey = fontKey,
+            bold = bold,
+            italic = italic,
+            underline = underline,
+            outlineColor = if (clampedOutline > 0.005f) outlineColor else 0,
+            outlineWidthRatio = clampedOutline,
+            shadowColor = shadowColor,
+            shadowRadiusRatio = clampedShadow,
+            gradientEnabled = gradientEnabled,
+            gradientEndColor = gradientEndColor,
+            gradientDirection = clampedDir,
+            opacity = clampedOpacity,
+        )
+        selectedOverlay = editorView?.session?.textOverlays?.find { it.id == overlay.id }?.copy()
+    }
+
     val fontPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -404,21 +502,7 @@ fun EditorScreen(
         val imported = importEditorFont(context, uri)
         if (imported != null) {
             availableFonts = listEditorFonts(context)
-            textFontKey = imported.key
-            editorPrefs.edit().putString("last_text_font_key", imported.key).apply()
-            val overlay = selectedOverlay
-            if (overlay != null) {
-                val bgColor = when (textBgStyle) {
-                    0 -> 0
-                    1 -> android.graphics.Color.WHITE
-                    else -> android.graphics.Color.argb(160, 0, 0, 0)
-                }
-                editorView?.updateSelectedText(
-                    overlay.text, textColor, bgColor, textSizeRatio,
-                    imported.key, textBold, textItalic, computedOutlineColor
-                )
-                selectedOverlay = editorView?.session?.textOverlays?.find { it.id == overlay.id }?.copy()
-            }
+            applyAndPersistTextStyle(fontKey = imported.key)
             Toast.makeText(
                 context,
                 context.getString(R.string.editor_text_font_imported, imported.label),
@@ -544,11 +628,19 @@ fun EditorScreen(
                                 textFontKey = overlay.fontKey
                                 textBold = overlay.bold
                                 textItalic = overlay.italic
-                                textOutlineStyle = when (overlay.outlineColor) {
-                                    android.graphics.Color.BLACK -> 1
-                                    android.graphics.Color.WHITE -> 2
-                                    else -> 0
+                                textUnderline = overlay.underline
+                                if (overlay.outlineColor != 0 && overlay.outlineWidthRatio > 0.005f) {
+                                    textOutlineColor = overlay.outlineColor
+                                    textOutlineWidth = overlay.outlineWidthRatio.coerceIn(0f, 0.28f)
+                                } else {
+                                    textOutlineWidth = 0f
                                 }
+                                textShadowColor = overlay.shadowColor
+                                textShadowRadius = overlay.shadowRadiusRatio.coerceIn(0f, 0.35f)
+                                textGradientEnabled = overlay.gradientEnabled
+                                textGradientEndColor = overlay.gradientEndColor
+                                textGradientDirection = overlay.gradientDirection.coerceIn(0, 2)
+                                textOpacity = overlay.opacity.coerceIn(0f, 1f)
                                 textBgStyle = when (overlay.bgColor) {
                                     0 -> 0
                                     android.graphics.Color.WHITE -> 1
@@ -774,98 +866,20 @@ fun EditorScreen(
                 textFontLabel = fontDisplayName(context, textFontKey),
                 textBold = textBold,
                 textItalic = textItalic,
-                textOutlineStyle = textOutlineStyle,
+                textUnderline = textUnderline,
+                hasTextEffects = textOutlineWidth > 0.005f || textShadowRadius > 0.005f || textGradientEnabled || textOpacity < 0.995f,
                 onOpenTextInput = { showTextInputDialog = true },
                 onOpenFontPicker = {
                     availableFonts = listEditorFonts(context)
                     showFontPickerDialog = true
                 },
-                onToggleTextBold = {
-                    val next = !textBold
-                    textBold = next
-                    editorPrefs.edit().putBoolean("last_text_bold", next).apply()
-                    val overlay = selectedOverlay
-                    if (overlay != null) {
-                        editorView?.updateSelectedText(
-                            overlay.text, textColor, computedTextBg, textSizeRatio,
-                            textFontKey, next, textItalic, computedOutlineColor
-                        )
-                        selectedOverlay = editorView?.session?.textOverlays?.find { it.id == overlay.id }?.copy()
-                    }
-                },
-                onToggleTextItalic = {
-                    val next = !textItalic
-                    textItalic = next
-                    editorPrefs.edit().putBoolean("last_text_italic", next).apply()
-                    val overlay = selectedOverlay
-                    if (overlay != null) {
-                        editorView?.updateSelectedText(
-                            overlay.text, textColor, computedTextBg, textSizeRatio,
-                            textFontKey, textBold, next, computedOutlineColor
-                        )
-                        selectedOverlay = editorView?.session?.textOverlays?.find { it.id == overlay.id }?.copy()
-                    }
-                },
-                onCycleTextOutline = {
-                    val nextStyle = (textOutlineStyle + 1) % 3
-                    textOutlineStyle = nextStyle
-                    editorPrefs.edit().putInt("last_text_outline_style", nextStyle).apply()
-                    val nextOutline = when (nextStyle) {
-                        1 -> android.graphics.Color.BLACK
-                        2 -> android.graphics.Color.WHITE
-                        else -> 0
-                    }
-                    val overlay = selectedOverlay
-                    if (overlay != null) {
-                        editorView?.updateSelectedText(
-                            overlay.text, textColor, computedTextBg, textSizeRatio,
-                            textFontKey, textBold, textItalic, nextOutline
-                        )
-                        selectedOverlay = editorView?.session?.textOverlays?.find { it.id == overlay.id }?.copy()
-                    }
-                },
-                onTextColorChange = { c ->
-                    textColor = c
-                    editorPrefs.edit().putInt("last_text_color", c).apply()
-                    val overlay = selectedOverlay
-                    if (overlay != null) {
-                        editorView?.updateSelectedText(
-                            overlay.text, c, computedTextBg, textSizeRatio,
-                            textFontKey, textBold, textItalic, computedOutlineColor
-                        )
-                        selectedOverlay = editorView?.session?.textOverlays?.find { it.id == overlay.id }?.copy()
-                    }
-                },
-                onCycleTextBgStyle = {
-                    val nextStyle = (textBgStyle + 1) % 3
-                    textBgStyle = nextStyle
-                    editorPrefs.edit().putInt("last_text_bg_style", nextStyle).apply()
-                    val bgColor = when (nextStyle) {
-                        0 -> 0
-                        1 -> android.graphics.Color.WHITE
-                        else -> android.graphics.Color.argb(160, 0, 0, 0)
-                    }
-                    val overlay = selectedOverlay
-                    if (overlay != null) {
-                        editorView?.updateSelectedText(
-                            overlay.text, textColor, bgColor, textSizeRatio,
-                            textFontKey, textBold, textItalic, computedOutlineColor
-                        )
-                        selectedOverlay = editorView?.session?.textOverlays?.find { it.id == overlay.id }?.copy()
-                    }
-                },
-                onTextSizeChange = { size ->
-                    textSizeRatio = size
-                    editorPrefs.edit().putFloat("last_text_size_ratio", size).apply()
-                    val overlay = selectedOverlay
-                    if (overlay != null) {
-                        editorView?.updateSelectedText(
-                            overlay.text, textColor, computedTextBg, size,
-                            textFontKey, textBold, textItalic, computedOutlineColor
-                        )
-                        selectedOverlay = editorView?.session?.textOverlays?.find { it.id == overlay.id }?.copy()
-                    }
-                },
+                onToggleTextBold = { applyAndPersistTextStyle(bold = !textBold) },
+                onToggleTextItalic = { applyAndPersistTextStyle(italic = !textItalic) },
+                onToggleTextUnderline = { applyAndPersistTextStyle(underline = !textUnderline) },
+                onOpenTextEffects = { showTextEffectsDialog = true },
+                onTextColorChange = { c -> applyAndPersistTextStyle(color = c) },
+                onCycleTextBgStyle = { applyAndPersistTextStyle(bgStyle = (textBgStyle + 1) % 3) },
+                onTextSizeChange = { size -> applyAndPersistTextStyle(sizeRatio = size) },
                 onResetTextRotation = {
                     lastTextRotation = 0f
                     editorPrefs.edit().putFloat("last_text_rotation", 0f).apply()
@@ -1142,22 +1156,61 @@ fun EditorScreen(
                         .putString("last_text_font_key", textFontKey)
                         .putBoolean("last_text_bold", textBold)
                         .putBoolean("last_text_italic", textItalic)
-                        .putInt("last_text_outline_style", textOutlineStyle)
+                        .putBoolean("last_text_underline", textUnderline)
+                        .putInt("last_text_outline_color", textOutlineColor)
+                        .putFloat("last_text_outline_width", textOutlineWidth)
+                        .putInt("last_text_shadow_color", textShadowColor)
+                        .putFloat("last_text_shadow_radius", textShadowRadius)
+                        .putBoolean("last_text_gradient_enabled", textGradientEnabled)
+                        .putInt("last_text_gradient_end_color", textGradientEndColor)
+                        .putInt("last_text_gradient_dir", textGradientDirection)
+                        .putFloat("last_text_opacity", textOpacity)
                         .putFloat("last_text_x", lastTextX)
                         .putFloat("last_text_y", lastTextY)
                         .putFloat("last_text_rotation", lastTextRotation)
                         .apply()
+                    val effectiveOutlineColor = if (textOutlineWidth > 0.005f) textOutlineColor else 0
                     if (selectedOverlay != null) {
                         editorView?.updateSelectedText(
-                            clean, textColor, computedTextBg, textSizeRatio,
-                            textFontKey, textBold, textItalic, computedOutlineColor
+                            text = clean,
+                            color = textColor,
+                            bgColor = bgColorForStyle(textBgStyle),
+                            sizeRatio = textSizeRatio,
+                            fontKey = textFontKey,
+                            bold = textBold,
+                            italic = textItalic,
+                            underline = textUnderline,
+                            outlineColor = effectiveOutlineColor,
+                            outlineWidthRatio = textOutlineWidth,
+                            shadowColor = textShadowColor,
+                            shadowRadiusRatio = textShadowRadius,
+                            gradientEnabled = textGradientEnabled,
+                            gradientEndColor = textGradientEndColor,
+                            gradientDirection = textGradientDirection,
+                            opacity = textOpacity,
                         )
                         selectedOverlay = editorView?.session?.textOverlays?.find { it.id == selectedOverlay?.id }?.copy()
                     } else {
                         val added = editorView?.addTextOverlay(
-                            clean, textColor, computedTextBg, textSizeRatio,
-                            textFontKey, textBold, textItalic, computedOutlineColor,
-                            lastTextX, lastTextY, lastTextRotation
+                            text = clean,
+                            color = textColor,
+                            bgColor = bgColorForStyle(textBgStyle),
+                            sizeRatio = textSizeRatio,
+                            fontKey = textFontKey,
+                            bold = textBold,
+                            italic = textItalic,
+                            underline = textUnderline,
+                            outlineColor = effectiveOutlineColor,
+                            outlineWidthRatio = textOutlineWidth,
+                            shadowColor = textShadowColor,
+                            shadowRadiusRatio = textShadowRadius,
+                            gradientEnabled = textGradientEnabled,
+                            gradientEndColor = textGradientEndColor,
+                            gradientDirection = textGradientDirection,
+                            opacity = textOpacity,
+                            normX = lastTextX,
+                            normY = lastTextY,
+                            rotationDeg = lastTextRotation,
                         )
                         selectedOverlay = added?.copy()
                     }
@@ -1173,16 +1226,7 @@ fun EditorScreen(
             fonts = availableFonts,
             selectedFontKey = textFontKey,
             onSelect = { fontKey ->
-                textFontKey = fontKey
-                editorPrefs.edit().putString("last_text_font_key", fontKey).apply()
-                val overlay = selectedOverlay
-                if (overlay != null) {
-                    editorView?.updateSelectedText(
-                        overlay.text, textColor, computedTextBg, textSizeRatio,
-                        fontKey, textBold, textItalic, computedOutlineColor
-                    )
-                    selectedOverlay = editorView?.session?.textOverlays?.find { it.id == overlay.id }?.copy()
-                }
+                applyAndPersistTextStyle(fontKey = fontKey)
                 showFontPickerDialog = false
             },
             onImportClick = {
@@ -1192,19 +1236,42 @@ fun EditorScreen(
                 deleteEditorFont(context, fontKey)
                 availableFonts = listEditorFonts(context)
                 if (textFontKey == fontKey) {
-                    textFontKey = EDITOR_FONT_DEFAULT
-                    editorPrefs.edit().putString("last_text_font_key", EDITOR_FONT_DEFAULT).apply()
-                    val overlay = selectedOverlay
-                    if (overlay != null) {
-                        editorView?.updateSelectedText(
-                            overlay.text, textColor, computedTextBg, textSizeRatio,
-                            EDITOR_FONT_DEFAULT, textBold, textItalic, computedOutlineColor
-                        )
-                        selectedOverlay = editorView?.session?.textOverlays?.find { it.id == overlay.id }?.copy()
-                    }
+                    applyAndPersistTextStyle(fontKey = EDITOR_FONT_DEFAULT)
                 }
             },
             onDismiss = { showFontPickerDialog = false }
+        )
+    }
+
+    if (showTextEffectsDialog) {
+        TextEffectsDialog(
+            textColor = textColor,
+            opacity = textOpacity,
+            outlineWidth = textOutlineWidth,
+            outlineColor = textOutlineColor,
+            shadowRadius = textShadowRadius,
+            shadowColor = textShadowColor,
+            gradientEnabled = textGradientEnabled,
+            gradientEndColor = textGradientEndColor,
+            gradientDirection = textGradientDirection,
+            onOpacityChange = { applyAndPersistTextStyle(opacity = it) },
+            onOutlineWidthChange = { applyAndPersistTextStyle(outlineWidth = it) },
+            onOutlineColorChange = { applyAndPersistTextStyle(outlineColor = it) },
+            onShadowRadiusChange = { applyAndPersistTextStyle(shadowRadius = it) },
+            onShadowColorChange = { applyAndPersistTextStyle(shadowColor = it) },
+            onGradientEnabledChange = { applyAndPersistTextStyle(gradientEnabled = it) },
+            onGradientStartColorChange = { applyAndPersistTextStyle(color = it) },
+            onGradientEndColorChange = { applyAndPersistTextStyle(gradientEndColor = it) },
+            onGradientDirectionChange = { applyAndPersistTextStyle(gradientDirection = it) },
+            onReset = {
+                applyAndPersistTextStyle(
+                    opacity = 1f,
+                    outlineWidth = 0f,
+                    shadowRadius = 0f,
+                    gradientEnabled = false,
+                )
+            },
+            onDismiss = { showTextEffectsDialog = false }
         )
     }
 
@@ -1285,11 +1352,8 @@ fun EditorScreen(
                         android.graphics.Color.WHITE -> 1
                         else -> 2
                     }
-                    val outlineStyle = when (last.outlineColor) {
-                        android.graphics.Color.BLACK -> 1
-                        android.graphics.Color.WHITE -> 2
-                        else -> 0
-                    }
+                    val outlineColorToSave = if (last.outlineColor != 0) last.outlineColor else textOutlineColor
+                    val outlineWidthToSave = if (last.outlineColor != 0 && last.outlineWidthRatio > 0.005f) last.outlineWidthRatio else 0f
                     editorPrefs.edit()
                         .putString("last_text", last.text)
                         .putInt("last_text_color", last.color)
@@ -1298,7 +1362,15 @@ fun EditorScreen(
                         .putString("last_text_font_key", last.fontKey)
                         .putBoolean("last_text_bold", last.bold)
                         .putBoolean("last_text_italic", last.italic)
-                        .putInt("last_text_outline_style", outlineStyle)
+                        .putBoolean("last_text_underline", last.underline)
+                        .putInt("last_text_outline_color", outlineColorToSave)
+                        .putFloat("last_text_outline_width", outlineWidthToSave)
+                        .putInt("last_text_shadow_color", last.shadowColor)
+                        .putFloat("last_text_shadow_radius", last.shadowRadiusRatio)
+                        .putBoolean("last_text_gradient_enabled", last.gradientEnabled)
+                        .putInt("last_text_gradient_end_color", last.gradientEndColor)
+                        .putInt("last_text_gradient_dir", last.gradientDirection)
+                        .putFloat("last_text_opacity", last.opacity)
                         .putFloat("last_text_x", nx)
                         .putFloat("last_text_y", ny)
                         .putFloat("last_text_rotation", last.rotationDeg)
@@ -1449,6 +1521,8 @@ fun EditorScreen(
                                 format = format,
                                 quality = exportQuality
                             )
+                        }.onFailure {
+                            android.util.Log.e("IrisEditor", "saveEditedCopy failed (format=$format, quality=$exportQuality)", it)
                         }.getOrNull()
                         saving = false
                         onSaved(savedUri != null, false, savedUri)
@@ -2212,12 +2286,14 @@ private fun MarkupDeck(
     textFontLabel: String,
     textBold: Boolean,
     textItalic: Boolean,
-    textOutlineStyle: Int,
+    textUnderline: Boolean,
+    hasTextEffects: Boolean,
     onOpenTextInput: () -> Unit,
     onOpenFontPicker: () -> Unit,
     onToggleTextBold: () -> Unit,
     onToggleTextItalic: () -> Unit,
-    onCycleTextOutline: () -> Unit,
+    onToggleTextUnderline: () -> Unit,
+    onOpenTextEffects: () -> Unit,
     onTextColorChange: (Int) -> Unit,
     onCycleTextBgStyle: () -> Unit,
     onTextSizeChange: (Float) -> Unit,
@@ -2370,11 +2446,6 @@ private fun MarkupDeck(
                     1 -> stringResource(R.string.editor_text_bg_light)
                     else -> stringResource(R.string.editor_text_bg_dark)
                 }
-                val outlineLabel = when (textOutlineStyle) {
-                    1 -> stringResource(R.string.editor_text_outline_dark)
-                    2 -> stringResource(R.string.editor_text_outline_light)
-                    else -> stringResource(R.string.editor_text_outline_off)
-                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2408,9 +2479,15 @@ private fun MarkupDeck(
                     )
                     CompactPillButton(
                         icon = null,
-                        label = "${stringResource(R.string.editor_text_outline_short)}: $outlineLabel",
-                        selected = textOutlineStyle != 0,
-                        onClick = onCycleTextOutline
+                        label = stringResource(R.string.editor_text_underline_short),
+                        selected = textUnderline,
+                        onClick = onToggleTextUnderline
+                    )
+                    CompactPillButton(
+                        icon = Icons.Outlined.AutoAwesome,
+                        label = stringResource(R.string.editor_text_effects),
+                        selected = hasTextEffects,
+                        onClick = onOpenTextEffects
                     )
                     CompactPillButton(
                         icon = null,
@@ -2787,6 +2864,222 @@ private fun TextFontPickerDialog(
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.action_cancel))
+            }
+        }
+    )
+}
+
+@Composable
+private fun TextEffectsDialog(
+    textColor: Int,
+    opacity: Float,
+    outlineWidth: Float,
+    outlineColor: Int,
+    shadowRadius: Float,
+    shadowColor: Int,
+    gradientEnabled: Boolean,
+    gradientEndColor: Int,
+    gradientDirection: Int,
+    onOpacityChange: (Float) -> Unit,
+    onOutlineWidthChange: (Float) -> Unit,
+    onOutlineColorChange: (Int) -> Unit,
+    onShadowRadiusChange: (Float) -> Unit,
+    onShadowColorChange: (Int) -> Unit,
+    onGradientEnabledChange: (Boolean) -> Unit,
+    onGradientStartColorChange: (Int) -> Unit,
+    onGradientEndColorChange: (Int) -> Unit,
+    onGradientDirectionChange: (Int) -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val offStr = stringResource(R.string.editor_text_outline_off)
+    val opacityPct = (opacity.coerceIn(0f, 1f) * 100f).roundToInt()
+    val outlinePct = (outlineWidth / 0.28f * 100f).roundToInt().coerceIn(0, 100)
+    val shadowPct = (shadowRadius / 0.35f * 100f).roundToInt().coerceIn(0, 100)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.editor_text_effects_dialog_title)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Opacity (0% - 100%)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.editor_text_opacity),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "$opacityPct%",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Slider(
+                    value = opacity.coerceIn(0f, 1f),
+                    onValueChange = onOpacityChange,
+                    valueRange = 0f..1f,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                // Outline thickness & color
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.editor_text_outline_thickness),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = if (outlineWidth <= 0.005f) offStr else "$outlinePct%",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Slider(
+                    value = outlineWidth.coerceIn(0f, 0.28f),
+                    onValueChange = onOutlineWidthChange,
+                    valueRange = 0f..0.28f,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                CompactColorSwatches(
+                    selectedColor = outlineColor,
+                    active = outlineWidth > 0.005f,
+                    onSelect = { c ->
+                        onOutlineColorChange(c)
+                        if (outlineWidth <= 0.005f) onOutlineWidthChange(0.12f)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                // Shadow blur & color
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.editor_text_shadow),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = if (shadowRadius <= 0.005f) offStr else "$shadowPct%",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Slider(
+                    value = shadowRadius.coerceIn(0f, 0.35f),
+                    onValueChange = onShadowRadiusChange,
+                    valueRange = 0f..0.35f,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                CompactColorSwatches(
+                    selectedColor = shadowColor,
+                    active = shadowRadius > 0.005f,
+                    onSelect = { c ->
+                        onShadowColorChange(c)
+                        if (shadowRadius <= 0.005f) onShadowRadiusChange(0.12f)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                // Gradient toggle, colors & direction
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.editor_text_gradient),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Switch(
+                        checked = gradientEnabled,
+                        onCheckedChange = onGradientEnabledChange
+                    )
+                }
+                if (gradientEnabled) {
+                    Text(
+                        text = stringResource(R.string.editor_text_gradient_start),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    CompactColorSwatches(
+                        selectedColor = textColor,
+                        active = true,
+                        onSelect = onGradientStartColorChange,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = stringResource(R.string.editor_text_gradient_end),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    CompactColorSwatches(
+                        selectedColor = gradientEndColor,
+                        active = true,
+                        onSelect = onGradientEndColorChange,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    val dirLabels = listOf(
+                        stringResource(R.string.editor_text_gradient_horizontal),
+                        stringResource(R.string.editor_text_gradient_vertical),
+                        stringResource(R.string.editor_text_gradient_diagonal),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        dirLabels.forEachIndexed { index, label ->
+                            FilterChip(
+                                modifier = Modifier.weight(1f),
+                                selected = gradientDirection == index,
+                                onClick = { onGradientDirectionChange(index) },
+                                label = {
+                                    Text(
+                                        text = label,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onReset) {
+                Text(stringResource(R.string.editor_text_effects_reset))
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) {
+                Text(stringResource(R.string.editor_text_effects_done))
             }
         }
     )

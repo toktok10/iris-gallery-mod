@@ -46,7 +46,15 @@ data class TextOverlay(
     var fontKey: String = EDITOR_FONT_DEFAULT,
     var bold: Boolean = true,
     var italic: Boolean = false,
-    var outlineColor: Int = 0
+    var underline: Boolean = false,
+    var outlineColor: Int = 0,
+    var outlineWidthRatio: Float = 0.12f,
+    var shadowColor: Int = android.graphics.Color.BLACK,
+    var shadowRadiusRatio: Float = 0f,
+    var gradientEnabled: Boolean = false,
+    var gradientEndColor: Int = android.graphics.Color.parseColor("#FF9800"),
+    var gradientDirection: Int = 0,
+    var opacity: Float = 1f,
 )
 
 private enum class TextGesture { NONE, DRAG, RESIZE, ROTATE }
@@ -427,6 +435,7 @@ class EditorCanvasView(context: Context) : View(context) {
         textSize = overlayPxSize(overlay).coerceAtLeast(14f)
         textAlign = Paint.Align.CENTER
         typeface = resolveEditorTypeface(context, overlay.fontKey, overlay.bold, overlay.italic)
+        isUnderlineText = overlay.underline
     }
 
     private fun overlayPxSize(overlay: TextOverlay): Float = (overlay.textSizeRatio / visibleWidth()) * destination.width()
@@ -479,15 +488,31 @@ class EditorCanvasView(context: Context) : View(context) {
             )
             canvas.save()
             canvas.rotate(overlay.rotationDeg, vx, vy)
-            if (overlay.bgColor != 0) {
+            if (overlay.bgColor != 0 && overlay.opacity > 0.001f) {
                 val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = overlay.bgColor
+                    color = multiplyColorAlpha(overlay.bgColor, overlay.opacity)
                     style = Paint.Style.FILL
                 }
                 canvas.drawRoundRect(bgRect, pxSize * 0.25f, pxSize * 0.25f, bgPaint)
             }
             val textY = vy + bounds.height() / 2f - bounds.bottom
-            drawStyledEditorText(canvas, overlay.text, vx, textY, textPaint, overlay.outlineColor)
+            drawStyledEditorText(
+                canvas = canvas,
+                text = overlay.text,
+                x = vx,
+                y = textY,
+                bounds = bounds,
+                fillPaint = textPaint,
+                underline = overlay.underline,
+                outlineColor = overlay.outlineColor,
+                outlineWidthRatio = overlay.outlineWidthRatio,
+                shadowColor = overlay.shadowColor,
+                shadowRadiusRatio = overlay.shadowRadiusRatio,
+                gradientEnabled = overlay.gradientEnabled,
+                gradientEndColor = overlay.gradientEndColor,
+                gradientDirection = overlay.gradientDirection,
+                opacity = overlay.opacity,
+            )
             canvas.restore()
         }
     }
@@ -547,8 +572,10 @@ class EditorCanvasView(context: Context) : View(context) {
     }
 
     fun normalizedOverlayPosition(overlay: TextOverlay): Pair<Float, Float> {
-        val nx = ((overlay.x - visibleLeft()) / visibleWidth()).coerceIn(0.05f, 0.95f)
-        val ny = ((overlay.y - visibleTop()) / visibleHeight()).coerceIn(0.05f, 0.95f)
+        val vw = visibleWidth().coerceAtLeast(0.001f)
+        val vh = visibleHeight().coerceAtLeast(0.001f)
+        val nx = ((overlay.x - visibleLeft()) / vw).takeIf { it.isFinite() }?.coerceIn(0.05f, 0.95f) ?: 0.5f
+        val ny = ((overlay.y - visibleTop()) / vh).takeIf { it.isFinite() }?.coerceIn(0.05f, 0.95f) ?: 0.5f
         return nx to ny
     }
 
@@ -560,7 +587,15 @@ class EditorCanvasView(context: Context) : View(context) {
         fontKey: String = EDITOR_FONT_DEFAULT,
         bold: Boolean = true,
         italic: Boolean = false,
+        underline: Boolean = false,
         outlineColor: Int = 0,
+        outlineWidthRatio: Float = 0.12f,
+        shadowColor: Int = android.graphics.Color.BLACK,
+        shadowRadiusRatio: Float = 0f,
+        gradientEnabled: Boolean = false,
+        gradientEndColor: Int = android.graphics.Color.parseColor("#FF9800"),
+        gradientDirection: Int = 0,
+        opacity: Float = 1f,
         normX: Float = 0.5f,
         normY: Float = 0.5f,
         rotationDeg: Float = 0f,
@@ -576,7 +611,15 @@ class EditorCanvasView(context: Context) : View(context) {
             fontKey = fontKey,
             bold = bold,
             italic = italic,
+            underline = underline,
             outlineColor = outlineColor,
+            outlineWidthRatio = outlineWidthRatio,
+            shadowColor = shadowColor,
+            shadowRadiusRatio = shadowRadiusRatio,
+            gradientEnabled = gradientEnabled,
+            gradientEndColor = gradientEndColor,
+            gradientDirection = gradientDirection,
+            opacity = opacity.coerceIn(0f, 1f),
         )
         session.textOverlays.add(overlay)
         selectedTextId = overlay.id
@@ -592,7 +635,15 @@ class EditorCanvasView(context: Context) : View(context) {
         fontKey: String = EDITOR_FONT_DEFAULT,
         bold: Boolean = true,
         italic: Boolean = false,
+        underline: Boolean = false,
         outlineColor: Int = 0,
+        outlineWidthRatio: Float = 0.12f,
+        shadowColor: Int = android.graphics.Color.BLACK,
+        shadowRadiusRatio: Float = 0f,
+        gradientEnabled: Boolean = false,
+        gradientEndColor: Int = android.graphics.Color.parseColor("#FF9800"),
+        gradientDirection: Int = 0,
+        opacity: Float = 1f,
     ) {
         val overlay = session.textOverlays.find { it.id == selectedTextId } ?: return
         overlay.text = text
@@ -602,7 +653,15 @@ class EditorCanvasView(context: Context) : View(context) {
         overlay.fontKey = fontKey
         overlay.bold = bold
         overlay.italic = italic
+        overlay.underline = underline
         overlay.outlineColor = outlineColor
+        overlay.outlineWidthRatio = outlineWidthRatio
+        overlay.shadowColor = shadowColor
+        overlay.shadowRadiusRatio = shadowRadiusRatio
+        overlay.gradientEnabled = gradientEnabled
+        overlay.gradientEndColor = gradientEndColor
+        overlay.gradientDirection = gradientDirection
+        overlay.opacity = opacity.coerceIn(0f, 1f)
         invalidate()
     }
 

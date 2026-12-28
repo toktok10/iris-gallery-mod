@@ -421,6 +421,8 @@ internal suspend fun saveEditedCopy(
         targetMaxBytes, format, quality
     )
 
+    if (bytes.isEmpty()) error("Encoded image bytes are empty")
+
     val nowMs = System.currentTimeMillis()
     val nowSec = nowMs / 1000L
     val preservedTakenMs = image.dateTaken.takeIf { it > 0L } ?: nowMs
@@ -441,8 +443,11 @@ internal suspend fun saveEditedCopy(
     val effectiveTitle = image.title.takeIf {
         it.isNotBlank() && it != image.name && it != image.name.substringBeforeLast('.')
     }
-    val values = ContentValues().apply {
-        put(MediaStore.Images.Media.DISPLAY_NAME, image.name.substringBeforeLast('.') + "_iris." + format.extension)
+    val cleanBase = image.name.substringBeforeLast('.').ifBlank { "iris_edit" }
+    val uniqueName = "${cleanBase}_iris_${nowMs}.${format.extension}"
+
+    fun buildValues(displayName: String, relPath: String) = ContentValues().apply {
+        put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
         put(MediaStore.Images.Media.MIME_TYPE, format.mimeType)
         put(MediaStore.Images.Media.DATE_ADDED, nowSec)
         put(MediaStore.Images.Media.DATE_MODIFIED, nowSec)
@@ -451,16 +456,30 @@ internal suspend fun saveEditedCopy(
             put(MediaStore.Images.Media.TITLE, effectiveTitle)
         }
         if (Build.VERSION.SDK_INT >= 29) {
-            put(MediaStore.Images.Media.RELATIVE_PATH, targetRelativePath)
+            put(MediaStore.Images.Media.RELATIVE_PATH, relPath)
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }
     }
-    val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("Could not create copy")
+
+    val uri = runCatching {
+        context.contentResolver.insert(
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            buildValues(uniqueName, targetRelativePath)
+        )
+    }.getOrNull() ?: runCatching {
+        context.contentResolver.insert(
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            buildValues("iris_edit_${nowMs}.${format.extension}", "Pictures/Iris")
+        )
+    }.getOrNull() ?: error("Could not create copy")
+
     try {
         context.contentResolver.openOutputStream(uri)?.use { outputStream ->
             outputStream.write(bytes)
         } ?: error("Could not write copy")
-        copyExifMetadata(context, image, uri)
+        if (format == ExportFormat.JPEG) {
+            copyExifMetadata(context, image, uri)
+        }
         if (Build.VERSION.SDK_INT >= 29) {
             val updateValues = ContentValues().apply {
                 put(MediaStore.Images.Media.IS_PENDING, 0)
@@ -471,7 +490,19 @@ internal suspend fun saveEditedCopy(
                     put(MediaStore.Images.Media.TITLE, effectiveTitle)
                 }
             }
-            context.contentResolver.update(uri, updateValues, null, null)
+            val updated = runCatching {
+                context.contentResolver.update(uri, updateValues, null, null)
+            }.isSuccess
+            if (!updated) {
+                runCatching {
+                    context.contentResolver.update(
+                        uri,
+                        ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) },
+                        null,
+                        null
+                    )
+                }
+            }
         }
         val newId = uri.lastPathSegment?.toLongOrNull()
         if (newId != null && effectiveTitle != null) {
@@ -666,6 +697,7 @@ private fun renderTextOverlays(context: Context, target: Bitmap, overlays: List<
             textSize = pxSize.coerceAtLeast(16f)
             textAlign = Paint.Align.CENTER
             typeface = resolveEditorTypeface(context, overlay.fontKey, overlay.bold, overlay.italic)
+            isUnderlineText = overlay.underline
         }
         val bounds = android.graphics.Rect()
         textPaint.getTextBounds(overlay.text, 0, overlay.text.length, bounds)
@@ -680,15 +712,31 @@ private fun renderTextOverlays(context: Context, target: Bitmap, overlays: List<
         )
         canvas.save()
         canvas.rotate(overlay.rotationDeg, x, y)
-        if (overlay.bgColor != 0) {
+        if (overlay.bgColor != 0 && overlay.opacity > 0.001f) {
             val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = overlay.bgColor
+                color = multiplyColorAlpha(overlay.bgColor, overlay.opacity)
                 style = Paint.Style.FILL
             }
             canvas.drawRoundRect(bgRect, actualPxSize * 0.25f, actualPxSize * 0.25f, bgPaint)
         }
         val textY = y + bounds.height() / 2f - bounds.bottom
-        drawStyledEditorText(canvas, overlay.text, x, textY, textPaint, overlay.outlineColor)
+        drawStyledEditorText(
+            canvas = canvas,
+            text = overlay.text,
+            x = x,
+            y = textY,
+            bounds = bounds,
+            fillPaint = textPaint,
+            underline = overlay.underline,
+            outlineColor = overlay.outlineColor,
+            outlineWidthRatio = overlay.outlineWidthRatio,
+            shadowColor = overlay.shadowColor,
+            shadowRadiusRatio = overlay.shadowRadiusRatio,
+            gradientEnabled = overlay.gradientEnabled,
+            gradientEndColor = overlay.gradientEndColor,
+            gradientDirection = overlay.gradientDirection,
+            opacity = overlay.opacity,
+        )
         canvas.restore()
     }
 }

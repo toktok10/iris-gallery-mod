@@ -2,13 +2,18 @@ package com.iris.gallery.ui
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.roundToInt
 
 internal const val EDITOR_FONT_DEFAULT = "default"
 internal const val EDITOR_FONT_SANS = "sans"
@@ -175,23 +180,93 @@ internal fun resolveEditorTypeface(
     return styled
 }
 
+internal fun multiplyColorAlpha(color: Int, factor: Float): Int {
+    val newAlpha = (Color.alpha(color) * factor.coerceIn(0f, 1f)).roundToInt().coerceIn(0, 255)
+    return Color.argb(newAlpha, Color.red(color), Color.green(color), Color.blue(color))
+}
+
 internal fun drawStyledEditorText(
     canvas: Canvas,
     text: String,
     x: Float,
     y: Float,
+    bounds: Rect,
     fillPaint: Paint,
-    outlineColor: Int,
+    underline: Boolean = false,
+    outlineColor: Int = 0,
+    outlineWidthRatio: Float = 0f,
+    shadowColor: Int = Color.BLACK,
+    shadowRadiusRatio: Float = 0f,
+    gradientEnabled: Boolean = false,
+    gradientEndColor: Int = Color.WHITE,
+    gradientDirection: Int = 0,
+    opacity: Float = 1f,
 ) {
-    if (outlineColor != 0) {
+    val clampedOpacity = opacity.coerceIn(0f, 1f)
+    if (clampedOpacity <= 0.001f) return
+
+    val alphaInt = (clampedOpacity * 255f).roundToInt().coerceIn(0, 255)
+    val pxSize = fillPaint.textSize
+    fillPaint.isUnderlineText = underline
+
+    val hasOutline = outlineColor != 0 && outlineWidthRatio > 0.005f
+    val hasShadow = shadowRadiusRatio > 0.005f && Color.alpha(shadowColor) > 0
+    val shadowRadius = (pxSize * shadowRadiusRatio).coerceAtLeast(1f)
+    val shadowOffset = (pxSize * shadowRadiusRatio * 0.28f).coerceAtLeast(1f)
+    val effectiveShadowColor = multiplyColorAlpha(shadowColor, clampedOpacity)
+
+    if (gradientEnabled) {
+        val textW = fillPaint.measureText(text).coerceAtLeast(1f)
+        val left = x - textW / 2f
+        val right = x + textW / 2f
+        val rawTop = y + bounds.top
+        val rawBottom = y + bounds.bottom
+        val top = if (rawBottom > rawTop) rawTop else y - pxSize * 0.8f
+        val bottom = if (rawBottom > rawTop) rawBottom else y + pxSize * 0.2f
+        val (x0, y0, x1, y1) = when (gradientDirection) {
+            1 -> listOf(x, top, x, bottom)
+            2 -> listOf(left, top, right, bottom)
+            else -> listOf(left, top, right, top)
+        }
+        fillPaint.shader = LinearGradient(
+            x0, y0, x1, y1,
+            fillPaint.color, gradientEndColor,
+            Shader.TileMode.CLAMP
+        )
+    } else {
+        fillPaint.shader = null
+    }
+    fillPaint.alpha = alphaInt
+
+    if (hasOutline) {
         val strokePaint = Paint(fillPaint).apply {
+            shader = null
             style = Paint.Style.STROKE
             color = outlineColor
+            alpha = alphaInt
+            isUnderlineText = underline
             strokeJoin = Paint.Join.ROUND
             strokeCap = Paint.Cap.ROUND
-            strokeWidth = (fillPaint.textSize * 0.12f).coerceAtLeast(2f)
+            strokeWidth = (pxSize * outlineWidthRatio).coerceAtLeast(1.5f)
+        }
+        if (hasShadow) {
+            strokePaint.setShadowLayer(shadowRadius, shadowOffset, shadowOffset, effectiveShadowColor)
         }
         canvas.drawText(text, x, y, strokePaint)
+        canvas.drawText(text, x, y, fillPaint)
+    } else if (hasShadow && gradientEnabled) {
+        val shadowPaint = Paint(fillPaint).apply {
+            shader = null
+            color = fillPaint.color
+            alpha = alphaInt
+            setShadowLayer(shadowRadius, shadowOffset, shadowOffset, effectiveShadowColor)
+        }
+        canvas.drawText(text, x, y, shadowPaint)
+        canvas.drawText(text, x, y, fillPaint)
+    } else if (hasShadow) {
+        fillPaint.setShadowLayer(shadowRadius, shadowOffset, shadowOffset, effectiveShadowColor)
+        canvas.drawText(text, x, y, fillPaint)
+    } else {
+        canvas.drawText(text, x, y, fillPaint)
     }
-    canvas.drawText(text, x, y, fillPaint)
 }

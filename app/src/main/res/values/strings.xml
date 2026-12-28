@@ -1208,4 +1208,18 @@
     <string name="editor_text_outline_off">Off</string>
     <string name="editor_text_outline_dark">Dark</string>
     <string name="editor_text_outline_light">Light</string>
+    <string name="editor_text_underline_short">U</string>
+    <string name="editor_text_effects">Effects</string>
+    <string name="editor_text_effects_dialog_title">Text effects</string>
+    <string name="editor_text_opacity">Opacity</string>
+    <string name="editor_text_outline_thickness">Outline</string>
+    <string name="editor_text_shadow">Shadow</string>
+    <string name="editor_text_gradient">Gradient</string>
+    <string name="editor_text_gradient_start">Start color</string>
+    <string name="editor_text_gradient_end">End color</string>
+    <string name="editor_text_gradient_horizontal">Horizontal</string>
+    <string name="editor_text_gradient_vertical">Vertical</string>
+    <string name="editor_text_gradient_diagonal">Diagonal</string>
+    <string name="editor_text_effects_reset">Reset</string>
+    <string name="editor_text_effects_done">Done</string>
 </resources>
