@@ -218,7 +218,8 @@ internal suspend fun renderEditedBitmapToBytes(
     strokes: List<BrushStroke>,
     textOverlays: List<TextOverlay>,
     targetMaxBytes: Long? = null,
-    format: ExportFormat = ExportFormat.JPEG
+    format: ExportFormat = ExportFormat.JPEG,
+    quality: Int = format.defaultQuality
 ): ByteArray = withContext(Dispatchers.IO) {
     val isFile = image.uri.scheme == "file" || image.path.startsWith(context.filesDir.absolutePath)
     val rawSource: Bitmap = runCatching {
@@ -334,19 +335,20 @@ internal suspend fun renderEditedBitmapToBytes(
     renderBrushes(resized, strokes, crop)
     renderTextOverlays(resized, textOverlays, crop)
 
+    val startQuality = quality.coerceIn(1, 100)
     val bos = java.io.ByteArrayOutputStream()
     if (targetMaxBytes != null && targetMaxBytes > 0) {
-        var quality = format.defaultQuality
+        var currentQuality = startQuality
         var fits = false
         if (format != ExportFormat.PNG) {
-            while (!fits && quality >= 25) {
+            while (!fits && currentQuality >= 25) {
                 bos.reset()
-                resized.compress(format.compressFormat, quality, bos)
+                resized.compress(format.compressFormat, currentQuality, bos)
                 if (bos.size() <= targetMaxBytes) {
                     fits = true
                     break
                 }
-                quality -= 10
+                currentQuality -= 10
             }
         }
         if (!fits) {
@@ -355,7 +357,7 @@ internal suspend fun renderEditedBitmapToBytes(
                 val sw = (resized.width * scale).toInt().coerceAtLeast(64)
                 val sh = (resized.height * scale).toInt().coerceAtLeast(64)
                 val scaled = Bitmap.createScaledBitmap(resized, sw, sh, true)
-                quality = format.defaultQuality
+                currentQuality = startQuality
                 if (format == ExportFormat.PNG) {
                     bos.reset()
                     scaled.compress(format.compressFormat, 100, bos)
@@ -363,14 +365,14 @@ internal suspend fun renderEditedBitmapToBytes(
                         fits = true
                     }
                 } else {
-                    while (!fits && quality >= 30) {
+                    while (!fits && currentQuality >= 30) {
                         bos.reset()
-                        scaled.compress(format.compressFormat, quality, bos)
+                        scaled.compress(format.compressFormat, currentQuality, bos)
                         if (bos.size() <= targetMaxBytes) {
                             fits = true
                             break
                         }
-                        quality -= 15
+                        currentQuality -= 15
                     }
                 }
                 if (scaled !== resized) scaled.recycle()
@@ -379,7 +381,7 @@ internal suspend fun renderEditedBitmapToBytes(
             }
         }
     } else {
-        resized.compress(format.compressFormat, format.defaultQuality, bos)
+        resized.compress(format.compressFormat, startQuality, bos)
     }
 
     if (source !== cropped) source.recycle()
@@ -408,14 +410,15 @@ internal suspend fun saveEditedCopy(
     strokes: List<BrushStroke>,
     textOverlays: List<TextOverlay>,
     targetMaxBytes: Long? = null,
-    format: ExportFormat = ExportFormat.JPEG
+    format: ExportFormat = ExportFormat.JPEG,
+    quality: Int = format.defaultQuality
 ): Uri = withContext(Dispatchers.IO) {
     val bytes = renderEditedBitmapToBytes(
         context, image, rotation, flipH, flipV,
         straightenAngle, perspectiveH, perspectiveV,
         filter, filterIntensity, adjustments,
         crop, requestedWidth, requestedHeight, strokes, textOverlays,
-        targetMaxBytes, format
+        targetMaxBytes, format, quality
     )
 
     val nowMs = System.currentTimeMillis()

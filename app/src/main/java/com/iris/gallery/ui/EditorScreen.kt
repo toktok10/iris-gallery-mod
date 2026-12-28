@@ -2,6 +2,7 @@ package com.iris.gallery.ui
 
 import android.app.Activity
 import android.app.RecoverableSecurityException
+import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.ColorMatrixColorFilter
@@ -49,6 +50,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.Redo
@@ -366,10 +368,16 @@ fun EditorScreen(
     var shapeType by remember { mutableStateOf(ShapeType.RECTANGLE) }
     var shapeFilled by remember { mutableStateOf(false) }
     var shapeStrokeSize by remember { mutableFloatStateOf(0.012f) }
+    val editorPrefs = remember(context) {
+        context.getSharedPreferences("iris_editor_prefs", Context.MODE_PRIVATE)
+    }
     var selectedOverlay by remember { mutableStateOf<TextOverlay?>(null) }
-    var textColor by remember { mutableIntStateOf(android.graphics.Color.WHITE) }
-    var textBgStyle by remember { mutableIntStateOf(2) }
-    var textSizeRatio by remember { mutableFloatStateOf(0.05f) }
+    var lastEnteredText by remember { mutableStateOf(editorPrefs.getString("last_text", "").orEmpty()) }
+    var textColor by remember { mutableIntStateOf(editorPrefs.getInt("last_text_color", android.graphics.Color.WHITE)) }
+    var textBgStyle by remember { mutableIntStateOf(editorPrefs.getInt("last_text_bg_style", 2).coerceIn(0, 2)) }
+    var textSizeRatio by remember { mutableFloatStateOf(editorPrefs.getFloat("last_text_size_ratio", 0.05f).coerceIn(0.02f, 0.24f)) }
+    var webpQuality by remember { mutableIntStateOf(editorPrefs.getInt("webp_quality", ExportFormat.WEBP.defaultQuality).coerceIn(70, 100)) }
+    var jpegQuality by remember { mutableIntStateOf(editorPrefs.getInt("jpeg_quality", ExportFormat.JPEG.defaultQuality).coerceIn(70, 100)) }
     var showTextInputDialog by remember { mutableStateOf(false) }
     var cropPreset by remember { mutableStateOf("Manual") }
 
@@ -684,6 +692,7 @@ fun EditorScreen(
                 onOpenTextInput = { showTextInputDialog = true },
                 onTextColorChange = { c ->
                     textColor = c
+                    editorPrefs.edit().putInt("last_text_color", c).apply()
                     val overlay = selectedOverlay
                     if (overlay != null) {
                         editorView?.updateSelectedText(overlay.text, c, computedTextBg, textSizeRatio)
@@ -693,6 +702,7 @@ fun EditorScreen(
                 onCycleTextBgStyle = {
                     val nextStyle = (textBgStyle + 1) % 3
                     textBgStyle = nextStyle
+                    editorPrefs.edit().putInt("last_text_bg_style", nextStyle).apply()
                     val bgColor = when (nextStyle) {
                         0 -> 0
                         1 -> android.graphics.Color.WHITE
@@ -706,6 +716,7 @@ fun EditorScreen(
                 },
                 onTextSizeChange = { size ->
                     textSizeRatio = size
+                    editorPrefs.edit().putFloat("last_text_size_ratio", size).apply()
                     val overlay = selectedOverlay
                     if (overlay != null) {
                         editorView?.updateSelectedText(overlay.text, textColor, computedTextBg, size)
@@ -971,12 +982,19 @@ fun EditorScreen(
 
     if (showTextInputDialog) {
         TextOverlayInputDialog(
-            initialText = selectedOverlay?.text.orEmpty(),
+            initialText = selectedOverlay?.text ?: lastEnteredText,
             isEditing = selectedOverlay != null,
             onDismiss = { showTextInputDialog = false },
             onConfirm = { entered ->
                 val clean = entered.trim()
                 if (clean.isNotEmpty()) {
+                    lastEnteredText = clean
+                    editorPrefs.edit()
+                        .putString("last_text", clean)
+                        .putInt("last_text_color", textColor)
+                        .putInt("last_text_bg_style", textBgStyle)
+                        .putFloat("last_text_size_ratio", textSizeRatio)
+                        .apply()
                     if (selectedOverlay != null) {
                         editorView?.updateSelectedText(clean, textColor, computedTextBg, textSizeRatio)
                         selectedOverlay = editorView?.session?.textOverlays?.find { it.id == selectedOverlay?.id }?.copy()
@@ -1016,11 +1034,32 @@ fun EditorScreen(
     }
 
     if (showSaveAsDialog) {
+        val effectiveDialogFormat = if (overwriteOriginal && !image.isRaw) originalExportFormat else selectedExportFormat
+        val dialogQuality = when (effectiveDialogFormat) {
+            ExportFormat.WEBP -> webpQuality
+            ExportFormat.JPEG -> jpegQuality
+            ExportFormat.PNG -> 100
+        }
         SaveAsDialog(
             selectedFormat = selectedExportFormat,
             originalFormat = originalExportFormat,
             overwriteOriginal = overwriteOriginal && !image.isRaw,
             isVaultImage = isVaultImage,
+            quality = dialogQuality,
+            onQualityChange = { q ->
+                val clamped = q.coerceIn(70, 100)
+                when (effectiveDialogFormat) {
+                    ExportFormat.WEBP -> {
+                        webpQuality = clamped
+                        editorPrefs.edit().putInt("webp_quality", clamped).apply()
+                    }
+                    ExportFormat.JPEG -> {
+                        jpegQuality = clamped
+                        editorPrefs.edit().putInt("jpeg_quality", clamped).apply()
+                    }
+                    ExportFormat.PNG -> Unit
+                }
+            },
             onToggleOverwrite = {
                 if (!image.isRaw) {
                     overwriteOriginal = it
@@ -1041,6 +1080,11 @@ fun EditorScreen(
                 val textOverlays = session.textOverlays.map { it.copy() }
                 val shouldOverwrite = overwriteOriginal && !image.isRaw
                 val format = if (shouldOverwrite) originalExportFormat else selectedExportFormat
+                val exportQuality = when (format) {
+                    ExportFormat.WEBP -> webpQuality
+                    ExportFormat.JPEG -> jpegQuality
+                    ExportFormat.PNG -> 100
+                }
                 saving = true
                 scope.launch {
                     if (isVaultImage && onSaveVaultEdit != null) {
@@ -1064,7 +1108,8 @@ fun EditorScreen(
                                 strokes = strokes,
                                 textOverlays = textOverlays,
                                 targetMaxBytes = if (isCustomResized) targetMaxBytes else null,
-                                format = format
+                                format = format,
+                                quality = exportQuality
                             )
                         }.getOrElse {
                             if (it is CancellationException) throw it
@@ -1111,7 +1156,8 @@ fun EditorScreen(
                                 strokes = strokes,
                                 textOverlays = textOverlays,
                                 targetMaxBytes = if (isCustomResized) targetMaxBytes else null,
-                                format = format
+                                format = format,
+                                quality = exportQuality
                             )
                         }.getOrElse {
                             if (it is CancellationException) throw it
@@ -1174,7 +1220,8 @@ fun EditorScreen(
                                 strokes = strokes,
                                 textOverlays = textOverlays,
                                 targetMaxBytes = if (isCustomResized) targetMaxBytes else null,
-                                format = format
+                                format = format,
+                                quality = exportQuality
                             )
                         }.getOrNull()
                         saving = false
@@ -2361,6 +2408,16 @@ private fun TextOverlayInputDialog(
                 onValueChange = { value = it },
                 placeholder = { Text(stringResource(R.string.editor_text_hint)) },
                 singleLine = true,
+                trailingIcon = if (value.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { value = "" }) {
+                            Icon(
+                                Icons.Outlined.Close,
+                                contentDescription = stringResource(R.string.editor_clear_text)
+                            )
+                        }
+                    }
+                } else null,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -2390,16 +2447,22 @@ private fun SaveAsDialog(
     originalFormat: ExportFormat,
     overwriteOriginal: Boolean,
     isVaultImage: Boolean = false,
+    quality: Int = selectedFormat.defaultQuality,
+    onQualityChange: (Int) -> Unit = {},
     onToggleOverwrite: (Boolean) -> Unit,
     onSelectFormat: (ExportFormat) -> Unit,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
+    val effectiveFormat = if (overwriteOriginal) originalFormat else selectedFormat
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.export_format_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 if (isVaultImage) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
@@ -2528,6 +2591,53 @@ private fun SaveAsDialog(
                                     color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                        }
+                    }
+                }
+                if (effectiveFormat != ExportFormat.PNG) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.editor_export_quality_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "${quality}%",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Slider(
+                        value = quality.toFloat(),
+                        onValueChange = { onQualityChange(it.roundToInt().coerceIn(70, 100)) },
+                        valueRange = 70f..100f,
+                        steps = 29,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(70, 80, 90, 100).forEach { preset ->
+                            FilterChip(
+                                modifier = Modifier.weight(1f),
+                                selected = quality == preset,
+                                onClick = { onQualityChange(preset) },
+                                label = {
+                                    Text(
+                                        text = "${preset}%",
+                                        modifier = Modifier.fillMaxWidth(),
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1
+                                    )
+                                }
+                            )
                         }
                     }
                 }

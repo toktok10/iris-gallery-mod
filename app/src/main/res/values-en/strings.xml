@@ -1080,4 +1080,6 @@
     <string name="delete_trash_desc_silent_days">Move to Trash? You can restore it within %1$d days.</string>
     <string name="settings_auto_landscape_video_title">Auto-landscape for landscape videos</string>
     <string name="settings_auto_landscape_video_desc">Automatically switch to landscape when opening a widescreen video</string>
+    <string name="editor_export_quality_title">Quality</string>
+    <string name="editor_clear_text">Clear text</string>
 </resources>
