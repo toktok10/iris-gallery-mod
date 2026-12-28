@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- App & General -->
-    <string name="app_name">Iris Gallery</string>
+    <string name="app_name">Iris Gallery Mod</string>
     <string name="app_description">Pure offline, botanical-inspired Android media gallery</string>
     <string name="version_format">Version %1$s (Build %2$d)</string>
 
@@ -1002,6 +1002,7 @@
     <string name="settings_nav_bar_style_title">Navigation bar style</string>
     <string name="settings_nav_bar_docked">Docked</string>
     <string name="settings_nav_bar_floating">Floating</string>
+    <string name="settings_nav_bar_style_desc">Choose how the bottom navigation bar appears. Also hides automatically when only one tab is enabled.</string>
     <string name="settings_nav_label_mode_title">Navigation tab labels</string>
     <string name="settings_nav_label_always">Always</string>
     <string name="settings_nav_label_selected">Selected</string>

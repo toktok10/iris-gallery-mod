@@ -299,7 +299,7 @@ class IrisPhotoWidget : AppWidgetProvider() {
     }
 
     companion object {
-        private const val ACTION_NEXT = "com.iris.gallery.widget.NEXT_MEMORY"
+        private const val ACTION_NEXT = "${BuildConfig.APPLICATION_ID}.widget.NEXT_MEMORY"
         private val PHOTO_IDS = intArrayOf(R.id.widget_photo_0)
 
         fun refreshAll(context: Context) {

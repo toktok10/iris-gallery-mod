@@ -527,9 +527,11 @@ fun SettingsScreen(
         val tiltNavIconsDesc = stringResource(R.string.settings_tilt_nav_icons_desc)
         val showTiltNavIcons = behaviorSectionMatch || matches(tiltNavIconsTitle, tiltNavIconsDesc)
         val navBarStyleTitle = stringResource(R.string.settings_nav_bar_style_title)
+        val navBarStyleDesc = stringResource(R.string.settings_nav_bar_style_desc)
         val navBarDockedStr = stringResource(R.string.settings_nav_bar_docked)
         val navBarFloatingStr = stringResource(R.string.settings_nav_bar_floating)
-        val showNavBarStyle = behaviorSectionMatch || matches(navBarStyleTitle, navBarDockedStr, navBarFloatingStr)
+        val navBarHiddenStr = stringResource(R.string.settings_nav_label_hidden)
+        val showNavBarStyle = behaviorSectionMatch || matches(navBarStyleTitle, navBarStyleDesc, navBarDockedStr, navBarFloatingStr, navBarHiddenStr)
         val navLabelModeTitle = stringResource(R.string.settings_nav_label_mode_title)
         val navLabelAlwaysStr = stringResource(R.string.settings_nav_label_always)
         val navLabelSelectedStr = stringResource(R.string.settings_nav_label_selected)
@@ -2004,6 +2006,7 @@ fun SettingsScreen(
                     add {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(navBarStyleTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(navBarStyleDesc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2012,13 +2015,19 @@ fun SettingsScreen(
                                     modifier = Modifier.weight(1f),
                                     selected = settings.navBarStyle == NavBarStyle.DOCKED,
                                     onClick = { preferences.setNavBarStyle(NavBarStyle.DOCKED) },
-                                    label = { Text(navBarDockedStr, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
+                                    label = { Text(navBarDockedStr, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                 )
                                 FilterChip(
                                     modifier = Modifier.weight(1f),
                                     selected = settings.navBarStyle == NavBarStyle.FLOATING,
                                     onClick = { preferences.setNavBarStyle(NavBarStyle.FLOATING) },
-                                    label = { Text(navBarFloatingStr, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center) }
+                                    label = { Text(navBarFloatingStr, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                )
+                                FilterChip(
+                                    modifier = Modifier.weight(1f),
+                                    selected = settings.navBarStyle == NavBarStyle.HIDDEN,
+                                    onClick = { preferences.setNavBarStyle(NavBarStyle.HIDDEN) },
+                                    label = { Text(navBarHiddenStr, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                 )
                             }
                         }

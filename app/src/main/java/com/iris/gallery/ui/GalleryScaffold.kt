@@ -1151,7 +1151,9 @@ internal fun GalleryScaffold(
 
     var showSelectionPillCustomizer by remember { mutableStateOf(false) }
     var showSelectionProperties by remember { mutableStateOf(false) }
-    val useFloatingNavBar = isLandscape || settings.navBarStyle == NavBarStyle.FLOATING
+    val hideNavBar = settings.navBarStyle == NavBarStyle.HIDDEN || visibleTabs.size <= 1
+    val useFloatingNavBar = !hideNavBar && (isLandscape || settings.navBarStyle == NavBarStyle.FLOATING)
+    val showDockedNavBar = !hideNavBar && !useFloatingNavBar && selectedIds.isEmpty()
     val showFloatingBar = useFloatingNavBar && selectedIds.isEmpty() && selectedId == null && editorImage == null && activeOverlayScreen == null && externalMedia == null
     val showSelectionPill = settings.useFloatingSelectionToolbar && selectedIds.isNotEmpty() && selectedId == null && editorImage == null && activeOverlayScreen == null && externalMedia == null
 
@@ -1932,7 +1934,7 @@ internal fun GalleryScaffold(
           }
         },
         bottomBar = {
-          if (!useFloatingNavBar && selectedIds.isEmpty()) {
+          if (showDockedNavBar) {
             val showDockedLabels = settings.navLabelMode != NavLabelMode.HIDDEN
             val alwaysShowDockedLabels = settings.navLabelMode == NavLabelMode.ALWAYS
             Surface(
@@ -3930,7 +3932,7 @@ internal fun GalleryScaffold(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = if (selectedId != null) 96.dp else if (selectedIds.isEmpty()) 88.dp else 24.dp),
+                .padding(bottom = if (selectedId != null) 96.dp else if (selectedIds.isEmpty() && !hideNavBar) 88.dp else 24.dp),
             enter = fadeIn(tween(160)) + slideInVertically(
                 animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
                 initialOffsetY = { it / 2 }

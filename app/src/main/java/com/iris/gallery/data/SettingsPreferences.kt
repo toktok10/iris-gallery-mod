@@ -14,7 +14,7 @@ enum class CornerStyle(val dp: Int) { SHARP(0), CLASSIC(4), ROUNDED(12), SQUIRCL
 enum class GridSpacing(val dp: Int) { COMPACT(2), STANDARD(4), RELAXED(8) }
 enum class PhotoGridLayout { MOSAIC, GRID }
 enum class AlbumsViewMode { GRID, LIST }
-enum class NavBarStyle { DOCKED, FLOATING }
+enum class NavBarStyle { DOCKED, FLOATING, HIDDEN }
 enum class NavLabelMode { ALWAYS, SELECTED_ONLY, HIDDEN }
 enum class StartupTab(val pageIndex: Int) { MEDIA(0), ALBUMS(1), FAVORITES(2), LIBRARY(3), VAULT(4) }
 

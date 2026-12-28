@@ -8,11 +8,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.iris.gallery"
+        applicationId = "com.iris.gallery.mod"
         minSdk = 26
         targetSdk = 35
         versionCode = 26
-        versionName = "0.10.0"
+        versionName = "0.10.0-mod"
     }
 
     buildFeatures {
