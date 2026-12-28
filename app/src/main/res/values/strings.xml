@@ -1185,4 +1185,14 @@
     <string name="toast_edited_saved_vault">Saved copy in Locked Folder</string>
     <string name="toast_edited_overwritten_vault">Updated in Locked Folder</string>
     <string name="editor_vault_save_hint">Saved privately inside Locked Folder</string>
+
+    <string name="settings_trash_retention_title">Trash auto-delete</string>
+    <string name="settings_trash_retention_desc">Automatically remove items from in-app Trash after this period. System Trash Bin always uses Android\'s 30-day limit.</string>
+    <string name="settings_trash_retention_days">%1$d days</string>
+    <string name="library_trash_subtitle_days">%1$d items · Removed automatically after %2$d days</string>
+    <string name="toast_item_moved_to_trash_days">Moved to Trash (kept for %1$d days)</string>
+    <string name="toast_items_moved_to_trash_days">%1$d items moved to Trash (kept for %2$d days)</string>
+    <string name="delete_trash_desc_silent_days">Move to Trash? You can restore it within %1$d days.</string>
+    <string name="settings_auto_landscape_video_title">Auto-landscape for landscape videos</string>
+    <string name="settings_auto_landscape_video_desc">Automatically switch to landscape when opening a widescreen video</string>
 </resources>

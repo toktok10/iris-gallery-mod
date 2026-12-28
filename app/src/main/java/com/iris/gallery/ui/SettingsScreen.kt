@@ -485,6 +485,9 @@ fun SettingsScreen(
         val videoGesturesTitle = stringResource(R.string.settings_video_gesture_controls_title)
         val videoGesturesDesc = stringResource(R.string.settings_video_gesture_controls_desc)
         val showVideoGestures = viewerSectionMatch || matches(videoGesturesTitle, videoGesturesDesc)
+        val autoLandscapeVideoTitle = stringResource(R.string.settings_auto_landscape_video_title)
+        val autoLandscapeVideoDesc = stringResource(R.string.settings_auto_landscape_video_desc)
+        val showAutoLandscapeVideo = viewerSectionMatch || matches(autoLandscapeVideoTitle, autoLandscapeVideoDesc)
         val userCommentsTitle = stringResource(R.string.settings_show_user_comments_title)
         val userCommentsDesc = stringResource(R.string.settings_show_user_comments_desc)
         val showUserComments = viewerSectionMatch || matches(userCommentsTitle, userCommentsDesc)
@@ -628,7 +631,7 @@ fun SettingsScreen(
             stringResource(R.string.settings_viewer_bottom_bar_desc),
         )
         val hasAnyViewer = showViewerHeader || showViewerBottomBarSetting || showAutoplay || showLoop || showVideoDoubleTap ||
-            showVideoGestures || showUserComments || showFilmstrip || showPinchRotate || showImageRotateBtn || showMultiStageZoom
+            showVideoGestures || showAutoLandscapeVideo || showUserComments || showFilmstrip || showPinchRotate || showImageRotateBtn || showMultiStageZoom
         val hasAnyNavBehavior = showNavTabs || showTiltNavIcons || showNavBarStyle || showNavLabelMode ||
             showSelectionPillSetting || showAlbumFilters || showGlobalAlbumSearch || showHiddenItemsToggle ||
             showStartupTab || showPreferredEditor || showOverwrite
@@ -1707,6 +1710,16 @@ fun SettingsScreen(
                             subtitle = videoGesturesDesc,
                             checked = settings.videoGestureControls,
                             onCheckedChange = { preferences.setVideoGestureControls(it) }
+                        )
+                    }
+                }
+                if (showAutoLandscapeVideo) {
+                    add {
+                        SettingsSwitchRow(
+                            title = autoLandscapeVideoTitle,
+                            subtitle = autoLandscapeVideoDesc,
+                            checked = settings.autoLandscapeVideo,
+                            onCheckedChange = { preferences.setAutoLandscapeVideo(it) }
                         )
                     }
                 }
@@ -3352,12 +3365,13 @@ private data class PrivacySearchMatches(
     val showVaultBio: Boolean,
     val showConfirmDelete: Boolean,
     val showDeleteMode: Boolean,
+    val showTrashRetention: Boolean,
     val showSystemTrash: Boolean,
     val showSecureSharing: Boolean,
 ) {
     val hasAny: Boolean
         get() = showAppLock || showHideVault || showStorageAccess || showSilentVault || showManageMedia ||
-            showVaultBio || showConfirmDelete || showDeleteMode || showSystemTrash || showSecureSharing
+            showVaultBio || showConfirmDelete || showDeleteMode || showTrashRetention || showSystemTrash || showSecureSharing
 }
 
 @Composable
@@ -3431,6 +3445,15 @@ private fun rememberPrivacySearchMatches(
             stringResource(R.string.settings_delete_mode_always_ask),
         )
     )
+    val showTrashRetention = privacySectionMatch || matches(
+        arrayOf(
+            stringResource(R.string.settings_trash_retention_title),
+            stringResource(R.string.settings_trash_retention_desc),
+            stringResource(R.string.settings_trash_retention_days, 7),
+            stringResource(R.string.settings_trash_retention_days, 14),
+            stringResource(R.string.settings_trash_retention_days, 30),
+        )
+    )
     val showSystemTrash = Build.VERSION.SDK_INT >= 30 && (
         privacySectionMatch || matches(
             arrayOf(
@@ -3455,6 +3478,7 @@ private fun rememberPrivacySearchMatches(
         showVaultBio = showVaultBio,
         showConfirmDelete = showConfirmDelete,
         showDeleteMode = showDeleteMode,
+        showTrashRetention = showTrashRetention,
         showSystemTrash = showSystemTrash,
         showSecureSharing = showSecureSharing,
     )
@@ -3792,6 +3816,43 @@ private fun SettingsPrivacySecurityCard(
                                 )
                             }
                         )
+                    }
+                }
+            }
+        }
+        if (matches.showTrashRetention) {
+            add {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        stringResource(R.string.settings_trash_retention_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        stringResource(R.string.settings_trash_retention_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(7, 14, 30).forEach { days ->
+                            FilterChip(
+                                modifier = Modifier.weight(1f),
+                                selected = settings.trashRetentionDays == days,
+                                onClick = { preferences.setTrashRetentionDays(days) },
+                                label = {
+                                    Text(
+                                        stringResource(R.string.settings_trash_retention_days, days),
+                                        modifier = Modifier.fillMaxWidth(),
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            )
+                        }
                     }
                 }
             }

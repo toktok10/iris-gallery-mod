@@ -1070,4 +1070,14 @@
     <string name="toast_vault_backup_imported_with_skipped">Restored %1$d Vault items (%2$d duplicates skipped)</string>
     <string name="toast_vault_backup_all_duplicates">All %1$d Vault items are already in your Vault</string>
     <string name="toast_vault_backup_import_failed">Could not restore Vault backup</string>
+
+    <string name="settings_trash_retention_title">Trash auto-delete</string>
+    <string name="settings_trash_retention_desc">Automatically remove items from in-app Trash after this period. System Trash Bin always uses Android\'s 30-day limit.</string>
+    <string name="settings_trash_retention_days">%1$d days</string>
+    <string name="library_trash_subtitle_days">%1$d items · Removed automatically after %2$d days</string>
+    <string name="toast_item_moved_to_trash_days">Moved to Trash (kept for %1$d days)</string>
+    <string name="toast_items_moved_to_trash_days">%1$d items moved to Trash (kept for %2$d days)</string>
+    <string name="delete_trash_desc_silent_days">Move to Trash? You can restore it within %1$d days.</string>
+    <string name="settings_auto_landscape_video_title">Auto-landscape for landscape videos</string>
+    <string name="settings_auto_landscape_video_desc">Automatically switch to landscape when opening a widescreen video</string>
 </resources>

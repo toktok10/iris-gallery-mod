@@ -11,8 +11,8 @@ android {
         applicationId = "com.iris.gallery.mod"
         minSdk = 26
         targetSdk = 35
-        versionCode = 26
-        versionName = "0.10.0-mod"
+        versionCode = 27
+        versionName = "0.10.0-mod2"
     }
 
     buildFeatures {

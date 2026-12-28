@@ -2501,6 +2501,7 @@ internal fun GalleryScaffold(
                         else -> LibraryScreen(
                             padding = padding,
                             trashCount = trashed.size,
+                            trashRetentionDays = if (settings.useSystemTrash && android.os.Build.VERSION.SDK_INT >= 30) 30 else settings.trashRetentionDays,
                             lockedCount = lockedMedia.size,
                             order = libraryOrder,
                             isEditingOrder = isEditingLibraryOrder && destination == 3 && librarySection == null,
@@ -3123,7 +3124,10 @@ internal fun GalleryScaffold(
                     Text(
                         if (isLockedSection) stringResource(R.string.delete_vault_desc)
                         else if (isPermanentMode || deletePermanently) stringResource(R.string.delete_permanent_desc)
-                        else if (hasSilentDeleteNow) stringResource(R.string.delete_trash_desc_silent)
+                        else if (hasSilentDeleteNow) stringResource(
+                            R.string.delete_trash_desc_silent_days,
+                            if (settings.useSystemTrash && android.os.Build.VERSION.SDK_INT >= 30) 30 else settings.trashRetentionDays
+                        )
                         else stringResource(R.string.delete_trash_desc)
                     )
                     if (!isInTrash && !isLockedSection && settings.deleteMode != DeleteMode.PERMANENT) {
@@ -3433,6 +3437,7 @@ internal fun GalleryScaffold(
             loop = settings.loopVideo,
             videoDoubleTapToZoom = settings.videoDoubleTapToZoom,
             videoGestureControls = settings.videoGestureControls,
+            autoLandscapeVideo = settings.autoLandscapeVideo,
             showViewerUserComments = settings.showViewerUserComments,
             viewerHeaderStyle = settings.viewerHeaderStyle,
             showViewerPageCount = settings.showViewerPageCount,
@@ -3453,6 +3458,7 @@ internal fun GalleryScaffold(
             isInTrash = false,
             confirmDeleteSetting = settings.confirmDelete,
             deleteMode = settings.deleteMode,
+            trashRetentionDays = if (settings.useSystemTrash && android.os.Build.VERSION.SDK_INT >= 30) 30 else settings.trashRetentionDays,
             secureSharingMode = settings.secureSharingMode,
             onSetSecureSharingMode = { settingsPreferences.setSecureSharingMode(it) },
             dismissedSecureSharingTip = settings.dismissedSecureSharingTip,
@@ -3590,6 +3596,7 @@ internal fun GalleryScaffold(
             loop = settings.loopVideo,
             videoDoubleTapToZoom = settings.videoDoubleTapToZoom,
             videoGestureControls = settings.videoGestureControls,
+            autoLandscapeVideo = settings.autoLandscapeVideo,
             showViewerUserComments = settings.showViewerUserComments,
             viewerHeaderStyle = settings.viewerHeaderStyle,
             showViewerPageCount = settings.showViewerPageCount,
@@ -3610,6 +3617,7 @@ internal fun GalleryScaffold(
             isInTrash = isViewingTrash,
             confirmDeleteSetting = settings.confirmDelete,
             deleteMode = settings.deleteMode,
+            trashRetentionDays = if (settings.useSystemTrash && android.os.Build.VERSION.SDK_INT >= 30) 30 else settings.trashRetentionDays,
             secureSharingMode = settings.secureSharingMode,
             onSetSecureSharingMode = { settingsPreferences.setSecureSharingMode(it) },
             dismissedSecureSharingTip = settings.dismissedSecureSharingTip,
@@ -3980,8 +3988,9 @@ internal fun GalleryScaffold(
                         }
                         val message = when (feedback.type) {
                             TrashFeedbackType.MOVED_TO_TRASH -> {
-                                if (feedback.count == 1) stringResource(R.string.toast_item_moved_to_trash)
-                                else stringResource(R.string.toast_items_moved_to_trash, feedback.count)
+                                val days = if (settings.useSystemTrash && android.os.Build.VERSION.SDK_INT >= 30) 30 else settings.trashRetentionDays
+                                if (feedback.count == 1) stringResource(R.string.toast_item_moved_to_trash_days, days)
+                                else stringResource(R.string.toast_items_moved_to_trash_days, feedback.count, days)
                             }
                             TrashFeedbackType.RESTORED -> {
                                 if (feedback.count == 1) stringResource(R.string.toast_item_restored_from_trash)

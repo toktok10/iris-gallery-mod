@@ -292,6 +292,7 @@ internal fun PhotoViewer(
     loop: Boolean = true,
     videoDoubleTapToZoom: Boolean = false,
     videoGestureControls: Boolean = true,
+    autoLandscapeVideo: Boolean = true,
     showViewerUserComments: Boolean = true,
     viewerHeaderStyle: ViewerHeaderStyle = ViewerHeaderStyle.DATE,
     showViewerPageCount: Boolean = true,
@@ -312,6 +313,7 @@ internal fun PhotoViewer(
     isInTrash: Boolean = false,
     confirmDeleteSetting: Boolean = false,
     deleteMode: DeleteMode = DeleteMode.TRASH,
+    trashRetentionDays: Int = 30,
     secureSharingMode: SecureSharingMode = SecureSharingMode.OFF,
     onSetSecureSharingMode: (SecureSharingMode) -> Unit = {},
     dismissedSecureSharingTip: Boolean = false,
@@ -442,6 +444,18 @@ internal fun PhotoViewer(
     var showSecureSharingHintDialog by remember { mutableStateOf(false) }
     var showSecureSharingModePicker by remember { mutableStateOf(false) }
     val current = images.getOrNull(pagerState.currentPage.coerceIn(0, (images.size - 1).coerceAtLeast(0))) ?: return
+    var autoLandscapeActive by remember { mutableStateOf(false) }
+    var manualOrientationOverrideId by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(current.id, autoLandscapeVideo) {
+        manualOrientationOverrideId = null
+        if (autoLandscapeVideo && isKnownLandscapeVideo(current)) {
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            autoLandscapeActive = true
+        } else if (autoLandscapeActive) {
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            autoLandscapeActive = false
+        }
+    }
     val initialMediaId = remember { images.getOrNull(initialPage)?.id }
     var consumedInitialRaw by remember { mutableStateOf(false) }
     var viewingRawVariant by remember(current.id) {
@@ -977,6 +991,21 @@ internal fun PhotoViewer(
                     },
                     onZoomChanged = { zoomed -> zoomedImageId = if (zoomed) media.id else null },
                     onMuteToggled = onSetVideoMuted,
+                    onVideoAspectDetected = { isLandscapeVideo ->
+                        if (page == pagerState.currentPage && autoLandscapeVideo && manualOrientationOverrideId != media.id) {
+                            if (isLandscapeVideo && !autoLandscapeActive) {
+                                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                autoLandscapeActive = true
+                            } else if (!isLandscapeVideo && autoLandscapeActive) {
+                                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                                autoLandscapeActive = false
+                            }
+                        }
+                    },
+                    onManualRotate = {
+                        manualOrientationOverrideId = media.id
+                        autoLandscapeActive = false
+                    },
                 )
             } else {
                 val isCurrent = page == pagerState.currentPage
@@ -1113,6 +1142,8 @@ internal fun PhotoViewer(
             }
             if (showImageRotateButton && !current.isVideo) {
                 IconButton(onClick = {
+                    manualOrientationOverrideId = current.id
+                    autoLandscapeActive = false
                     val isLandscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
                     activity?.requestedOrientation = if (isLandscape) {
                         ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
@@ -2170,7 +2201,7 @@ internal fun PhotoViewer(
                         Text(
                             if (isLocked) stringResource(R.string.delete_vault_desc)
                             else if (isPermanentlyDeleting || deletePermanently) stringResource(R.string.delete_permanent_desc)
-                            else if (hasSilentDeleteNow) stringResource(R.string.delete_trash_desc_silent)
+                            else if (hasSilentDeleteNow) stringResource(R.string.delete_trash_desc_silent_days, trashRetentionDays)
                             else stringResource(R.string.delete_trash_desc)
                         )
                         if (!isPermanentlyDeleting) {
@@ -2778,4 +2809,12 @@ internal fun ViewerBottomBarCustomizerSheet(
             }
         }
     }
+}
+
+private fun isKnownLandscapeVideo(media: MediaImage): Boolean {
+    if (!media.isVideo || media.width <= 0 || media.height <= 0) return false
+    val quarterTurn = ((media.orientation % 360) + 360) % 360 in setOf(90, 270)
+    val effectiveW = if (quarterTurn) media.height else media.width
+    val effectiveH = if (quarterTurn) media.width else media.height
+    return effectiveW.toFloat() / effectiveH.toFloat() > 1.05f
 }

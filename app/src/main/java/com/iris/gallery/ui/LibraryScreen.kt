@@ -55,6 +55,7 @@ private data class LibraryItemEntry(
 fun LibraryScreen(
     padding: PaddingValues,
     trashCount: Int,
+    trashRetentionDays: Int = 30,
     lockedCount: Int,
     order: List<String> = DEFAULT_LIBRARY_ORDER,
     isEditingOrder: Boolean = false,
@@ -71,7 +72,7 @@ fun LibraryScreen(
         LibraryItemEntry("memories", Icons.Outlined.AutoAwesome, stringResource(R.string.library_memories_title), stringResource(R.string.library_memories_subtitle)),
         LibraryItemEntry("duplicates", Icons.Outlined.ContentCopy, stringResource(R.string.library_duplicates_title), stringResource(R.string.library_duplicates_subtitle)),
         LibraryItemEntry("locked", Icons.Outlined.Lock, stringResource(R.string.library_locked_title), stringResource(R.string.empty_locked_locked_state)),
-        LibraryItemEntry("trash", Icons.Outlined.DeleteOutline, stringResource(R.string.library_trash_title), stringResource(R.string.library_trash_subtitle, trashCount)),
+        LibraryItemEntry("trash", Icons.Outlined.DeleteOutline, stringResource(R.string.library_trash_title), stringResource(R.string.library_trash_subtitle_days, trashCount, trashRetentionDays)),
         LibraryItemEntry("editor", Icons.Outlined.Edit, stringResource(R.string.library_editor_title), stringResource(R.string.library_editor_subtitle)),
         LibraryItemEntry("formats", Icons.Outlined.PhotoLibrary, stringResource(R.string.library_formats_title), stringResource(R.string.library_formats_subtitle)),
         LibraryItemEntry("folder_view", Icons.Outlined.Folder, stringResource(R.string.section_folder_view), stringResource(R.string.section_folder_view_desc)),

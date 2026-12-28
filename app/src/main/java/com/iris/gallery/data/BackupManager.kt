@@ -208,6 +208,7 @@ object BackupManager {
         put("loopVideo", s.loopVideo)
         put("videoDoubleTapToZoom", s.videoDoubleTapToZoom)
         put("videoGestureControls", s.videoGestureControls)
+        put("autoLandscapeVideo", s.autoLandscapeVideo)
         put("showViewerUserComments", s.showViewerUserComments)
         put("viewerHeaderStyle", s.viewerHeaderStyle.name)
         put("showViewerPageCount", s.showViewerPageCount)
@@ -238,6 +239,7 @@ object BackupManager {
         put("confirmDelete", s.confirmDelete)
         put("deleteMode", s.deleteMode.name)
         put("useSystemTrash", s.useSystemTrash)
+        put("trashRetentionDays", s.trashRetentionDays)
         put("videoMuted", s.videoMuted)
         put("preferredEditor", s.preferredEditor.name)
         put("preferredEditorComponent", s.preferredEditorComponent)
@@ -348,6 +350,7 @@ object BackupManager {
             loopVideo = obj.optBoolean("loopVideo", defaults.loopVideo),
             videoDoubleTapToZoom = obj.optBoolean("videoDoubleTapToZoom", defaults.videoDoubleTapToZoom),
             videoGestureControls = obj.optBoolean("videoGestureControls", defaults.videoGestureControls),
+            autoLandscapeVideo = obj.optBoolean("autoLandscapeVideo", defaults.autoLandscapeVideo),
             showViewerUserComments = obj.optBoolean("showViewerUserComments", defaults.showViewerUserComments),
             viewerHeaderStyle = parseEnum(obj.optString("viewerHeaderStyle"), defaults.viewerHeaderStyle),
             showViewerPageCount = obj.optBoolean("showViewerPageCount", defaults.showViewerPageCount),
@@ -378,6 +381,7 @@ object BackupManager {
             confirmDelete = obj.optBoolean("confirmDelete", defaults.confirmDelete),
             deleteMode = parseEnum(obj.optString("deleteMode"), defaults.deleteMode),
             useSystemTrash = obj.optBoolean("useSystemTrash", defaults.useSystemTrash),
+            trashRetentionDays = obj.optInt("trashRetentionDays", defaults.trashRetentionDays).let { if (it in setOf(7, 14, 30)) it else 30 },
             videoMuted = obj.optBoolean("videoMuted", defaults.videoMuted),
             preferredEditor = parseEnum(obj.optString("preferredEditor"), defaults.preferredEditor),
             preferredEditorComponent = obj.optString("preferredEditorComponent", defaults.preferredEditorComponent),

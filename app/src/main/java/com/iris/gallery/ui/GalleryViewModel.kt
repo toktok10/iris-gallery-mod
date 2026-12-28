@@ -55,9 +55,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     private val repository = MediaRepository(application)
     private val libraryPreferences = LibraryPreferences(application)
     private val vaultRepository = VaultRepository(application)
-    private val trashRepository = TrashRepository(application)
-    private val albumRepository = AlbumRepository(application)
     private val settingsPreferences = SettingsPreferences(application)
+    private val trashRepository = TrashRepository(application) { settingsPreferences.state.value.trashRetentionDays }
+    private val albumRepository = AlbumRepository(application)
     private val preferences = application.getSharedPreferences("gallery", 0)
     private val _uiState = MutableStateFlow(GalleryUiState(images = repository.loadSnapshot(), trashed = trashRepository.trashedMedia.value))
     val uiState: StateFlow<GalleryUiState> = _uiState.asStateFlow()
@@ -91,6 +91,11 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
         viewModelScope.launch {
             settingsPreferences.state.map { it.useSystemTrash }.distinctUntilChanged().drop(1).collect {
+                refreshTrashOnly()
+            }
+        }
+        viewModelScope.launch {
+            settingsPreferences.state.map { it.trashRetentionDays }.distinctUntilChanged().drop(1).collect {
                 refreshTrashOnly()
             }
         }

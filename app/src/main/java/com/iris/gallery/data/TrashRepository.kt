@@ -63,7 +63,10 @@ data class TrashItem(
     val dateAdded: Long = 0L,
 )
 
-class TrashRepository(private val context: Context) {
+class TrashRepository(
+    private val context: Context,
+    private val retentionDaysProvider: () -> Int = { 30 },
+) {
     private val trashDir: File = File(context.filesDir, "trash").apply {
         if (!exists()) {
             mkdirs()
@@ -98,11 +101,13 @@ class TrashRepository(private val context: Context) {
     fun autoPurgeOldItems(): Int = synchronized(indexLock) {
         val items = readIndex().toMutableList()
         val now = System.currentTimeMillis()
+        val retentionDays = retentionDaysProvider().let { if (it in setOf(7, 14, 30)) it else 30 }
+        val retentionMs = retentionDays.toLong() * 24L * 60L * 60L * 1000L
         var purgedCount = 0
         val iterator = items.iterator()
         while (iterator.hasNext()) {
             val item = iterator.next()
-            if (now - item.dateTrashed > TRASH_RETENTION_MS) {
+            if (now - item.dateTrashed > retentionMs) {
                 val file = File(trashDir, item.trashFileName)
                 runCatching { file.delete() }
                 iterator.remove()

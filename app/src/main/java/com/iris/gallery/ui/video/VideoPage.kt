@@ -133,6 +133,8 @@ fun VideoPage(
     onDismissRelease: (Float) -> Unit = {},
     onZoomChanged: (Boolean) -> Unit,
     onMuteToggled: ((Boolean) -> Unit)? = null,
+    onVideoAspectDetected: (Boolean) -> Unit = {},
+    onManualRotate: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -225,6 +227,10 @@ fun VideoPage(
                     val ratio = (videoSize.width.toFloat() * videoSize.pixelWidthHeightRatio) / videoSize.height.toFloat()
                     if (ratio.isFinite() && ratio > 0f) {
                         displayAspect = ratio
+                        val effectiveRatio = if (videoSize.unappliedRotationDegrees % 180 != 0) 1f / ratio else ratio
+                        if (effectiveRatio.isFinite() && effectiveRatio > 0f) {
+                            onVideoAspectDetected(effectiveRatio > 1.05f)
+                        }
                     }
                     if (engine.player.playbackState == Player.STATE_READY) {
                         isFirstFrameRendered = true
@@ -241,7 +247,13 @@ fun VideoPage(
         if (isCurrentMediaLoaded() && engine.player.playbackState == Player.STATE_READY && engine.player.videoSize.width > 0) {
             val vs = engine.player.videoSize
             val ratio = (vs.width.toFloat() * vs.pixelWidthHeightRatio) / vs.height.coerceAtLeast(1).toFloat()
-            if (ratio.isFinite() && ratio > 0f) displayAspect = ratio
+            if (ratio.isFinite() && ratio > 0f) {
+                displayAspect = ratio
+                val effectiveRatio = if (vs.unappliedRotationDegrees % 180 != 0) 1f / ratio else ratio
+                if (effectiveRatio.isFinite() && effectiveRatio > 0f) {
+                    onVideoAspectDetected(effectiveRatio > 1.05f)
+                }
+            }
             isFirstFrameRendered = true
         }
         playing = engine.player.isPlaying
@@ -915,6 +927,7 @@ fun VideoPage(
                     }
                 }
                 IconButton(onClick = {
+                    onManualRotate()
                     val activity = generateSequence(context) { (it as? ContextWrapper)?.baseContext }
                         .filterIsInstance<Activity>().firstOrNull() ?: return@IconButton
                     val currentOrientation = context.resources.configuration.orientation

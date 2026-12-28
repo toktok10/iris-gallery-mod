@@ -188,6 +188,7 @@ data class SettingsState(
     val loopVideo: Boolean = true,
     val videoDoubleTapToZoom: Boolean = false,
     val videoGestureControls: Boolean = true,
+    val autoLandscapeVideo: Boolean = true,
     val showViewerUserComments: Boolean = true,
     val viewerHeaderStyle: ViewerHeaderStyle = ViewerHeaderStyle.DATE,
     val showViewerPageCount: Boolean = true,
@@ -225,6 +226,7 @@ data class SettingsState(
     val confirmDelete: Boolean = false,
     val deleteMode: DeleteMode = DeleteMode.TRASH,
     val useSystemTrash: Boolean = false,
+    val trashRetentionDays: Int = 30,
     val videoMuted: Boolean = false,
     val preferredEditor: PreferredEditor = PreferredEditor.ALWAYS_ASK,
     val preferredEditorComponent: String = "",
@@ -372,7 +374,12 @@ class SettingsPreferences(context: Context) {
         DeleteSessionState.reset()
         update { copy(deleteMode = mode) }
     }
+    fun setAutoLandscapeVideo(enabled: Boolean) = update { copy(autoLandscapeVideo = enabled) }
     fun setUseSystemTrash(enabled: Boolean) = update { copy(useSystemTrash = enabled) }
+    fun setTrashRetentionDays(days: Int) {
+        val normalized = if (days in setOf(7, 14, 30)) days else 30
+        update { copy(trashRetentionDays = normalized) }
+    }
     fun setVideoMuted(muted: Boolean) = update { copy(videoMuted = muted) }
     fun setPreferredEditor(editor: PreferredEditor) = update {
         copy(
@@ -655,6 +662,7 @@ class SettingsPreferences(context: Context) {
             loopVideo = prefs.getBoolean("loop_video", true),
             videoDoubleTapToZoom = prefs.getBoolean("video_double_tap_to_zoom", false),
             videoGestureControls = prefs.getBoolean("video_gesture_controls", true),
+            autoLandscapeVideo = prefs.getBoolean("auto_landscape_video", true),
             showViewerUserComments = prefs.getBoolean("show_viewer_user_comments", true),
             viewerHeaderStyle = runCatching { ViewerHeaderStyle.valueOf(prefs.getString("viewer_header_style", null).orEmpty()) }.getOrDefault(ViewerHeaderStyle.DATE),
             showViewerPageCount = prefs.getBoolean("show_viewer_page_count", true),
@@ -706,6 +714,7 @@ class SettingsPreferences(context: Context) {
             confirmDelete = prefs.getBoolean("confirm_delete", false),
             deleteMode = runCatching { DeleteMode.valueOf(prefs.getString("delete_mode", null).orEmpty()) }.getOrDefault(DeleteMode.TRASH),
             useSystemTrash = prefs.getBoolean("use_system_trash", false),
+            trashRetentionDays = prefs.getInt("trash_retention_days", 30).let { if (it in setOf(7, 14, 30)) it else 30 },
             videoMuted = prefs.getBoolean("video_muted", false),
             preferredEditor = runCatching { PreferredEditor.valueOf(prefs.getString("preferred_editor", null).orEmpty()) }.getOrDefault(PreferredEditor.ALWAYS_ASK),
             preferredEditorComponent = prefs.getString("preferred_editor_component", "").orEmpty(),
@@ -771,6 +780,7 @@ class SettingsPreferences(context: Context) {
             .putBoolean("loop_video", state.loopVideo)
             .putBoolean("video_double_tap_to_zoom", state.videoDoubleTapToZoom)
             .putBoolean("video_gesture_controls", state.videoGestureControls)
+            .putBoolean("auto_landscape_video", state.autoLandscapeVideo)
             .putBoolean("show_viewer_user_comments", state.showViewerUserComments)
             .putString("viewer_header_style", state.viewerHeaderStyle.name)
             .putBoolean("show_viewer_page_count", state.showViewerPageCount)
@@ -808,6 +818,7 @@ class SettingsPreferences(context: Context) {
             .putBoolean("confirm_delete", state.confirmDelete)
             .putString("delete_mode", state.deleteMode.name)
             .putBoolean("use_system_trash", state.useSystemTrash)
+            .putInt("trash_retention_days", state.trashRetentionDays)
             .putBoolean("video_muted", state.videoMuted)
             .putString("preferred_editor", state.preferredEditor.name)
             .putString("preferred_editor_component", state.preferredEditorComponent)
