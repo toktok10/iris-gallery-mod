@@ -315,16 +315,27 @@ internal fun GalleryApp(
     }
     var lockedAuthorized by remember { mutableStateOf(false) }
     var isVaultAuthInProgress by remember { mutableStateOf(false) }
+    var awaitingHiddenAllFilesAccessGrant by remember { mutableStateOf(false) }
     var isAppUnlocked by remember {
         mutableStateOf(!settings.appLockEnabled || !settings.hasPin || isSessionAppUnlocked)
     }
+    LaunchedEffect(Unit) {
+        if (settingsPreferences.state.value.hasPin && settingsPreferences.state.value.showHiddenItems) {
+            settingsPreferences.setShowHiddenItems(false)
+        }
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentShowHiddenItems by androidx.compose.runtime.rememberUpdatedState(settings.showHiddenItems)
+    val currentHasPin by androidx.compose.runtime.rememberUpdatedState(settings.hasPin)
+    val currentAwaitingHiddenGrant by androidx.compose.runtime.rememberUpdatedState(awaitingHiddenAllFilesAccessGrant)
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
                 if (!isVaultAuthInProgress) {
                     lockedAuthorized = false
+                }
+                if (currentHasPin && currentShowHiddenItems && !isVaultAuthInProgress && !currentAwaitingHiddenGrant) {
+                    settingsPreferences.setShowHiddenItems(false)
                 }
                 viewModel.flushPendingAutoBackup()
             } else if (event == Lifecycle.Event.ON_RESUME) {
@@ -721,7 +732,7 @@ internal fun GalleryApp(
                     }
                 }
                 var showHiddenAccessDialog by remember { mutableStateOf(false) }
-                var awaitingHiddenAllFilesAccessGrant by remember { mutableStateOf(false) }
+                var showHiddenPinPrompt by remember { mutableStateOf(false) }
                 val allLockedMedia = remember(vaultMedia, state.images, libraryState.lockedMedia) {
                     val galleryLocked = state.images.filter { it.id in libraryState.lockedMedia }
                     vaultMedia + galleryLocked
@@ -1051,10 +1062,14 @@ internal fun GalleryApp(
                         onAddAlbumToGroup = viewModel::addAlbumToGroup,
                         onRemoveAlbumFromGroup = viewModel::removeAlbumFromGroup,
                         onToggleShowHiddenItems = { show ->
-                            if (show && Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
+                            if (!show) {
+                                settingsPreferences.setShowHiddenItems(false)
+                            } else if (settings.hasPin) {
+                                showHiddenPinPrompt = true
+                            } else if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
                                 showHiddenAccessDialog = true
                             } else {
-                                settingsPreferences.setShowHiddenItems(show)
+                                settingsPreferences.setShowHiddenItems(true)
                             }
                         },
                         excludedFolders = libraryState.excludedFolders,
@@ -1726,6 +1741,24 @@ internal fun GalleryApp(
                             }
                         },
                         confirmButton = { }
+                    )
+                }
+
+                if (showHiddenPinPrompt) {
+                    PinVerifyBottomSheet(
+                        title = stringResource(R.string.pin_show_hidden_title),
+                        subtitle = stringResource(R.string.pin_show_hidden_subtitle),
+                        biometricsEnabled = settings.appLockBiometricsEnabled,
+                        onDismiss = { showHiddenPinPrompt = false },
+                        onVerifyPin = { pin -> settingsPreferences.verifyPin(pin) },
+                        onSuccess = {
+                            showHiddenPinPrompt = false
+                            if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
+                                showHiddenAccessDialog = true
+                            } else {
+                                settingsPreferences.setShowHiddenItems(true)
+                            }
+                        }
                     )
                 }
 

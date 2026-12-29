@@ -2960,6 +2960,8 @@ internal fun GalleryScaffold(
             viewMode = settings.albumsViewMode,
             groupDirectSubfolders = settings.groupDirectSubfolders,
             hierarchyDepth = settings.albumHierarchyDepth,
+            showHiddenItems = settings.showHiddenItems,
+            hasPinLock = settings.hasPin,
             onViewModeChange = { settingsPreferences.setAlbumsViewMode(it) },
             onGroupDirectSubfoldersChange = {
                 settingsPreferences.setGroupDirectSubfolders(it)
@@ -2969,6 +2971,12 @@ internal fun GalleryScaffold(
                 settingsPreferences.setAlbumHierarchyDepth(it)
                 selectedAlbumId = null
                 selectedFolderClusterPath = null
+            },
+            onToggleShowHiddenItems = { show ->
+                if (show && settings.hasPin) {
+                    showAlbumsViewOptionsDialog = false
+                }
+                onToggleShowHiddenItems(show)
             },
             onDismiss = { showAlbumsViewOptionsDialog = false }
         )
@@ -3027,70 +3035,22 @@ internal fun GalleryScaffold(
     }
 
     pendingDeleteAlbum?.let { album ->
-        val isPermanentDefault = settings.deleteMode == DeleteMode.PERMANENT
-        var deleteAlbumPermanently by remember(album.id) { mutableStateOf(isPermanentDefault) }
-        AlertDialog(
-            onDismissRequest = { pendingDeleteAlbum = null },
-            title = { Text(stringResource(R.string.delete_album_dialog_title, album.name)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val totalAlbumFileCount = album.images.expandPairedRaw().size
-                    Text(
-                        if (isPermanentDefault || deleteAlbumPermanently) {
-                            stringResource(R.string.delete_album_permanent_desc, totalAlbumFileCount, album.name)
-                        } else {
-                            stringResource(R.string.delete_album_trash_desc, totalAlbumFileCount, album.name)
-                        }
-                    )
-                    if (!isPermanentDefault) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { deleteAlbumPermanently = !deleteAlbumPermanently }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Checkbox(
-                                checked = deleteAlbumPermanently,
-                                onCheckedChange = { deleteAlbumPermanently = it }
-                            )
-                            Text(
-                                text = stringResource(R.string.delete_permanently_checkbox),
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        }
+        DeleteAlbumConfirmDialog(
+            album = album,
+            deleteMode = settings.deleteMode,
+            onDismiss = { pendingDeleteAlbum = null },
+            onConfirm = { targetAlbum, permanent ->
+                pendingDeleteAlbum = null
+                val onConfirmed = {
+                    if (selectedAlbumId == targetAlbum.id) {
+                        selectedAlbumId = null
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val targetAlbum = album
-                    val permanent = isPermanentDefault || deleteAlbumPermanently
-                    pendingDeleteAlbum = null
-                    val onConfirmed = {
-                        if (selectedAlbumId == targetAlbum.id) {
-                            selectedAlbumId = null
-                        }
-                    }
-                    val allAlbumItems = targetAlbum.images.expandPairedRaw()
-                    if (permanent) {
-                        handleDeletePermanently(allAlbumItems, onConfirmed)
-                    } else {
-                        handleTrash(allAlbumItems, onConfirmed)
-                    }
-                }) {
-                    Text(
-                        if (isPermanentDefault || deleteAlbumPermanently) stringResource(R.string.action_delete_permanently)
-                        else stringResource(R.string.action_delete_album),
-                        color = MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDeleteAlbum = null }) {
-                    Text(stringResource(R.string.action_cancel))
+                val allAlbumItems = targetAlbum.images.expandPairedRaw()
+                if (permanent) {
+                    handleDeletePermanently(allAlbumItems, onConfirmed)
+                } else {
+                    handleTrash(allAlbumItems, onConfirmed)
                 }
             }
         )
@@ -3099,153 +3059,45 @@ internal fun GalleryScaffold(
     pendingDeleteItems?.let { items ->
         val isInTrash = destination == 3 && librarySection == "trash"
         val isLockedSection = isVaultActive
-        val isPermanentMode = isInTrash || isLockedSection || settings.deleteMode == DeleteMode.PERMANENT
-        val hasSilentDeleteNow = StorageAccess.hasSilentDeleteAccess(context)
-        var deletePermanently by remember(items) { mutableStateOf(isPermanentMode) }
-        var dontAskAgainThisSession by remember(items) { mutableStateOf(false) }
-        val canSkipInSession = !isInTrash && !isLockedSection &&
-            (settings.deleteMode == DeleteMode.ALWAYS_ASK || deletePermanently == isPermanentMode)
-        AlertDialog(
-            onDismissRequest = { pendingDeleteItems = null },
-            title = {
-                Text(
-                    if (isPermanentMode || deletePermanently) {
-                        stringResource(R.string.delete_permanent_dialog_title, items.size)
-                    } else if (items.size == 1) {
-                        if (items[0].isVideo) stringResource(R.string.delete_trash_video_title)
-                        else stringResource(R.string.delete_trash_photo_title)
-                    } else {
-                        stringResource(R.string.delete_multiple_trash_title, items.size)
-                    }
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        if (isLockedSection) stringResource(R.string.delete_vault_desc)
-                        else if (isPermanentMode || deletePermanently) stringResource(R.string.delete_permanent_desc)
-                        else if (hasSilentDeleteNow) stringResource(
-                            R.string.delete_trash_desc_silent_days,
-                            if (settings.useSystemTrash && android.os.Build.VERSION.SDK_INT >= 30) 30 else settings.trashRetentionDays
-                        )
-                        else stringResource(R.string.delete_trash_desc)
-                    )
-                    if (!isInTrash && !isLockedSection && settings.deleteMode != DeleteMode.PERMANENT) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    deletePermanently = !deletePermanently
-                                    if (settings.deleteMode != DeleteMode.ALWAYS_ASK && deletePermanently != isPermanentMode) {
-                                        dontAskAgainThisSession = false
-                                    }
-                                }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Checkbox(
-                                checked = deletePermanently,
-                                onCheckedChange = {
-                                    deletePermanently = it
-                                    if (settings.deleteMode != DeleteMode.ALWAYS_ASK && deletePermanently != isPermanentMode) {
-                                        dontAskAgainThisSession = false
-                                    }
-                                }
-                            )
-                            Text(
-                                text = stringResource(R.string.delete_permanently_checkbox),
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        }
-                    }
-                    if (canSkipInSession) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { dontAskAgainThisSession = !dontAskAgainThisSession }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Checkbox(
-                                checked = dontAskAgainThisSession,
-                                onCheckedChange = { dontAskAgainThisSession = it }
-                            )
-                            Text(
-                                text = stringResource(R.string.delete_dont_ask_session),
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        }
+        DeleteItemsConfirmDialog(
+            items = items,
+            isInTrash = isInTrash,
+            isLockedSection = isLockedSection,
+            deleteMode = settings.deleteMode,
+            useSystemTrash = settings.useSystemTrash,
+            trashRetentionDays = settings.trashRetentionDays,
+            onDismiss = { pendingDeleteItems = null },
+            onConfirm = { toDelete, finalPermanent, canSkipInSession, dontAskAgainThisSession ->
+                pendingDeleteItems = null
+                clearSelection()
+                if (canSkipInSession && dontAskAgainThisSession) {
+                    DeleteSessionState.skipDeleteConfirm = true
+                    if (settings.deleteMode == DeleteMode.ALWAYS_ASK) {
+                        DeleteSessionState.sessionPermanentChoice = finalPermanent
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val toDelete = items
-                    pendingDeleteItems = null
-                    clearSelection()
-                    val finalPermanent = isPermanentMode || deletePermanently
-                    if (canSkipInSession && dontAskAgainThisSession) {
-                        DeleteSessionState.skipDeleteConfirm = true
-                        if (settings.deleteMode == DeleteMode.ALWAYS_ASK) {
-                            DeleteSessionState.sessionPermanentChoice = finalPermanent
-                        }
+                if (isLockedSection) {
+                    onDeleteFromLocked(toDelete) {
+                        onTrashFeedbackChange(TrashFeedback(TrashFeedbackType.PERMANENTLY_DELETED, toDelete.size))
                     }
-                    if (isLockedSection) {
-                        onDeleteFromLocked(toDelete) {
-                            onTrashFeedbackChange(TrashFeedback(TrashFeedbackType.PERMANENTLY_DELETED, toDelete.size))
-                        }
-                    } else if (isInTrash || finalPermanent) {
-                        handleDeletePermanently(toDelete)
-                    } else {
-                        handleTrash(toDelete)
-                    }
-                }) {
-                    Text(
-                        if (isPermanentMode || deletePermanently) stringResource(R.string.action_delete_permanently)
-                        else stringResource(R.string.action_delete),
-                        color = MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.Bold
-                    )
+                } else if (isInTrash || finalPermanent) {
+                    handleDeletePermanently(toDelete)
+                } else {
+                    handleTrash(toDelete)
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDeleteItems = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+            }
         )
     }
 
     pendingPermanentDeleteItems?.let { items ->
-        AlertDialog(
-            onDismissRequest = { pendingPermanentDeleteItems = null },
-            title = {
-                Text(stringResource(R.string.delete_permanent_dialog_title, items.size))
-            },
-            text = {
-                Text(stringResource(R.string.delete_permanent_desc))
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val toDelete = items
-                    pendingPermanentDeleteItems = null
-                    clearSelection()
-                    handleDeletePermanently(toDelete)
-                }) {
-                    Text(
-                        stringResource(R.string.action_delete_permanently),
-                        color = MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingPermanentDeleteItems = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+        PermanentDeleteItemsConfirmDialog(
+            itemCount = items.size,
+            onDismiss = { pendingPermanentDeleteItems = null },
+            onConfirm = {
+                pendingPermanentDeleteItems = null
+                clearSelection()
+                handleDeletePermanently(items)
+            }
         )
     }
 
@@ -4305,3 +4157,211 @@ internal fun SelectionPillCustomizerSheet(
         }
     }
 }
+
+@Composable
+private fun DeleteAlbumConfirmDialog(
+    album: MediaAlbum,
+    deleteMode: DeleteMode,
+    onDismiss: () -> Unit,
+    onConfirm: (MediaAlbum, Boolean) -> Unit,
+) {
+    val isPermanentDefault = deleteMode == DeleteMode.PERMANENT
+    var deleteAlbumPermanently by remember(album.id) { mutableStateOf(isPermanentDefault) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.delete_album_dialog_title, album.name)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val totalAlbumFileCount = album.images.expandPairedRaw().size
+                Text(
+                    if (isPermanentDefault || deleteAlbumPermanently) {
+                        stringResource(R.string.delete_album_permanent_desc, totalAlbumFileCount, album.name)
+                    } else {
+                        stringResource(R.string.delete_album_trash_desc, totalAlbumFileCount, album.name)
+                    }
+                )
+                if (!isPermanentDefault) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { deleteAlbumPermanently = !deleteAlbumPermanently }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Checkbox(
+                            checked = deleteAlbumPermanently,
+                            onCheckedChange = { deleteAlbumPermanently = it }
+                        )
+                        Text(
+                            text = stringResource(R.string.delete_permanently_checkbox),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(album, isPermanentDefault || deleteAlbumPermanently) }) {
+                Text(
+                    if (isPermanentDefault || deleteAlbumPermanently) stringResource(R.string.action_delete_permanently)
+                    else stringResource(R.string.action_delete_album),
+                    color = MaterialTheme.colorScheme.error,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
+    )
+}
+
+@Composable
+private fun DeleteItemsConfirmDialog(
+    items: List<MediaImage>,
+    isInTrash: Boolean,
+    isLockedSection: Boolean,
+    deleteMode: DeleteMode,
+    useSystemTrash: Boolean,
+    trashRetentionDays: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (List<MediaImage>, Boolean, Boolean, Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    val isPermanentMode = isInTrash || isLockedSection || deleteMode == DeleteMode.PERMANENT
+    val hasSilentDeleteNow = StorageAccess.hasSilentDeleteAccess(context)
+    var deletePermanently by remember(items) { mutableStateOf(isPermanentMode) }
+    var dontAskAgainThisSession by remember(items) { mutableStateOf(false) }
+    val canSkipInSession = !isInTrash && !isLockedSection &&
+        (deleteMode == DeleteMode.ALWAYS_ASK || deletePermanently == isPermanentMode)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                if (isPermanentMode || deletePermanently) {
+                    stringResource(R.string.delete_permanent_dialog_title, items.size)
+                } else if (items.size == 1) {
+                    if (items[0].isVideo) stringResource(R.string.delete_trash_video_title)
+                    else stringResource(R.string.delete_trash_photo_title)
+                } else {
+                    stringResource(R.string.delete_multiple_trash_title, items.size)
+                }
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    if (isLockedSection) stringResource(R.string.delete_vault_desc)
+                    else if (isPermanentMode || deletePermanently) stringResource(R.string.delete_permanent_desc)
+                    else if (hasSilentDeleteNow) stringResource(
+                        R.string.delete_trash_desc_silent_days,
+                        if (useSystemTrash && android.os.Build.VERSION.SDK_INT >= 30) 30 else trashRetentionDays
+                    )
+                    else stringResource(R.string.delete_trash_desc)
+                )
+                if (!isInTrash && !isLockedSection && deleteMode != DeleteMode.PERMANENT) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                deletePermanently = !deletePermanently
+                                if (deleteMode != DeleteMode.ALWAYS_ASK && deletePermanently != isPermanentMode) {
+                                    dontAskAgainThisSession = false
+                                }
+                            }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Checkbox(
+                            checked = deletePermanently,
+                            onCheckedChange = {
+                                deletePermanently = it
+                                if (deleteMode != DeleteMode.ALWAYS_ASK && deletePermanently != isPermanentMode) {
+                                    dontAskAgainThisSession = false
+                                }
+                            }
+                        )
+                        Text(
+                            text = stringResource(R.string.delete_permanently_checkbox),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+                if (canSkipInSession) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { dontAskAgainThisSession = !dontAskAgainThisSession }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Checkbox(
+                            checked = dontAskAgainThisSession,
+                            onCheckedChange = { dontAskAgainThisSession = it }
+                        )
+                        Text(
+                            text = stringResource(R.string.delete_dont_ask_session),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onConfirm(items, isPermanentMode || deletePermanently, canSkipInSession, dontAskAgainThisSession)
+                }
+            ) {
+                Text(
+                    if (isPermanentMode || deletePermanently) stringResource(R.string.action_delete_permanently)
+                    else stringResource(R.string.action_delete),
+                    color = MaterialTheme.colorScheme.error,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun PermanentDeleteItemsConfirmDialog(
+    itemCount: Int,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(stringResource(R.string.delete_permanent_dialog_title, itemCount))
+        },
+        text = {
+            Text(stringResource(R.string.delete_permanent_desc))
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(
+                    stringResource(R.string.action_delete_permanently),
+                    color = MaterialTheme.colorScheme.error,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+

@@ -636,9 +636,12 @@ internal fun AlbumsViewOptionsDialog(
     viewMode: AlbumsViewMode,
     groupDirectSubfolders: Boolean,
     hierarchyDepth: Int,
+    showHiddenItems: Boolean = false,
+    hasPinLock: Boolean = false,
     onViewModeChange: (AlbumsViewMode) -> Unit,
     onGroupDirectSubfoldersChange: (Boolean) -> Unit,
     onHierarchyDepthChange: (Int) -> Unit,
+    onToggleShowHiddenItems: (Boolean) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
@@ -714,6 +717,51 @@ internal fun AlbumsViewOptionsDialog(
                         )
                         Text(
                             text = stringResource(R.string.albums_group_subfolders_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                HorizontalDivider()
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onToggleShowHiddenItems(!showHiddenItems) }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Checkbox(
+                        checked = showHiddenItems,
+                        onCheckedChange = onToggleShowHiddenItems
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_show_hidden_items_title),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium
+                            )
+                            if (hasPinLock && !showHiddenItems) {
+                                Icon(
+                                    Icons.Outlined.Lock,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                        Text(
+                            text = stringResource(
+                                if (hasPinLock) R.string.albums_view_show_hidden_pin_desc
+                                else R.string.settings_show_hidden_items_desc
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

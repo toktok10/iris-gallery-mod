@@ -197,6 +197,9 @@ internal fun drawStyledEditorText(
     outlineWidthRatio: Float = 0f,
     shadowColor: Int = Color.BLACK,
     shadowRadiusRatio: Float = 0f,
+    shadowOffsetXRatio: Float = 0f,
+    shadowOffsetYRatio: Float = 0f,
+    shadowOpacity: Float = 0.8f,
     gradientEnabled: Boolean = false,
     gradientEndColor: Int = Color.WHITE,
     gradientDirection: Int = 0,
@@ -210,10 +213,14 @@ internal fun drawStyledEditorText(
     fillPaint.isUnderlineText = underline
 
     val hasOutline = outlineColor != 0 && outlineWidthRatio > 0.005f
-    val hasShadow = shadowRadiusRatio > 0.005f && Color.alpha(shadowColor) > 0
-    val shadowRadius = (pxSize * shadowRadiusRatio).coerceAtLeast(1f)
-    val shadowOffset = (pxSize * shadowRadiusRatio * 0.28f).coerceAtLeast(1f)
-    val effectiveShadowColor = multiplyColorAlpha(shadowColor, clampedOpacity)
+    val clampedShadowOpacity = shadowOpacity.coerceIn(0f, 1f)
+    val hasShadow = clampedShadowOpacity > 0.005f &&
+        Color.alpha(shadowColor) > 0 &&
+        (shadowRadiusRatio > 0.005f || kotlin.math.abs(shadowOffsetXRatio) > 0.005f || kotlin.math.abs(shadowOffsetYRatio) > 0.005f)
+    val shadowRadius = if (shadowRadiusRatio > 0.005f) (pxSize * shadowRadiusRatio).coerceAtLeast(1f) else 0.5f
+    val shadowDx = pxSize * shadowOffsetXRatio
+    val shadowDy = pxSize * shadowOffsetYRatio
+    val effectiveShadowColor = multiplyColorAlpha(shadowColor, clampedOpacity * clampedShadowOpacity)
 
     if (gradientEnabled) {
         val textW = fillPaint.measureText(text).coerceAtLeast(1f)
@@ -250,7 +257,7 @@ internal fun drawStyledEditorText(
             strokeWidth = (pxSize * outlineWidthRatio).coerceAtLeast(1.5f)
         }
         if (hasShadow) {
-            strokePaint.setShadowLayer(shadowRadius, shadowOffset, shadowOffset, effectiveShadowColor)
+            strokePaint.setShadowLayer(shadowRadius, shadowDx, shadowDy, effectiveShadowColor)
         }
         canvas.drawText(text, x, y, strokePaint)
         canvas.drawText(text, x, y, fillPaint)
@@ -259,12 +266,12 @@ internal fun drawStyledEditorText(
             shader = null
             color = fillPaint.color
             alpha = alphaInt
-            setShadowLayer(shadowRadius, shadowOffset, shadowOffset, effectiveShadowColor)
+            setShadowLayer(shadowRadius, shadowDx, shadowDy, effectiveShadowColor)
         }
         canvas.drawText(text, x, y, shadowPaint)
         canvas.drawText(text, x, y, fillPaint)
     } else if (hasShadow) {
-        fillPaint.setShadowLayer(shadowRadius, shadowOffset, shadowOffset, effectiveShadowColor)
+        fillPaint.setShadowLayer(shadowRadius, shadowDx, shadowDy, effectiveShadowColor)
         canvas.drawText(text, x, y, fillPaint)
     } else {
         canvas.drawText(text, x, y, fillPaint)

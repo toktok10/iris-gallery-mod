@@ -51,6 +51,9 @@ data class TextOverlay(
     var outlineWidthRatio: Float = 0.12f,
     var shadowColor: Int = android.graphics.Color.BLACK,
     var shadowRadiusRatio: Float = 0f,
+    var shadowOffsetXRatio: Float = 0f,
+    var shadowOffsetYRatio: Float = 0f,
+    var shadowOpacity: Float = 0.8f,
     var gradientEnabled: Boolean = false,
     var gradientEndColor: Int = android.graphics.Color.parseColor("#FF9800"),
     var gradientDirection: Int = 0,
@@ -508,6 +511,9 @@ class EditorCanvasView(context: Context) : View(context) {
                 outlineWidthRatio = overlay.outlineWidthRatio,
                 shadowColor = overlay.shadowColor,
                 shadowRadiusRatio = overlay.shadowRadiusRatio,
+                shadowOffsetXRatio = overlay.shadowOffsetXRatio,
+                shadowOffsetYRatio = overlay.shadowOffsetYRatio,
+                shadowOpacity = overlay.shadowOpacity,
                 gradientEnabled = overlay.gradientEnabled,
                 gradientEndColor = overlay.gradientEndColor,
                 gradientDirection = overlay.gradientDirection,
@@ -592,6 +598,9 @@ class EditorCanvasView(context: Context) : View(context) {
         outlineWidthRatio: Float = 0.12f,
         shadowColor: Int = android.graphics.Color.BLACK,
         shadowRadiusRatio: Float = 0f,
+        shadowOffsetXRatio: Float = 0f,
+        shadowOffsetYRatio: Float = 0f,
+        shadowOpacity: Float = 0.8f,
         gradientEnabled: Boolean = false,
         gradientEndColor: Int = android.graphics.Color.parseColor("#FF9800"),
         gradientDirection: Int = 0,
@@ -616,6 +625,9 @@ class EditorCanvasView(context: Context) : View(context) {
             outlineWidthRatio = outlineWidthRatio,
             shadowColor = shadowColor,
             shadowRadiusRatio = shadowRadiusRatio,
+            shadowOffsetXRatio = shadowOffsetXRatio,
+            shadowOffsetYRatio = shadowOffsetYRatio,
+            shadowOpacity = shadowOpacity.coerceIn(0f, 1f),
             gradientEnabled = gradientEnabled,
             gradientEndColor = gradientEndColor,
             gradientDirection = gradientDirection,
@@ -640,6 +652,9 @@ class EditorCanvasView(context: Context) : View(context) {
         outlineWidthRatio: Float = 0.12f,
         shadowColor: Int = android.graphics.Color.BLACK,
         shadowRadiusRatio: Float = 0f,
+        shadowOffsetXRatio: Float = 0f,
+        shadowOffsetYRatio: Float = 0f,
+        shadowOpacity: Float = 0.8f,
         gradientEnabled: Boolean = false,
         gradientEndColor: Int = android.graphics.Color.parseColor("#FF9800"),
         gradientDirection: Int = 0,
@@ -658,6 +673,9 @@ class EditorCanvasView(context: Context) : View(context) {
         overlay.outlineWidthRatio = outlineWidthRatio
         overlay.shadowColor = shadowColor
         overlay.shadowRadiusRatio = shadowRadiusRatio
+        overlay.shadowOffsetXRatio = shadowOffsetXRatio
+        overlay.shadowOffsetYRatio = shadowOffsetYRatio
+        overlay.shadowOpacity = shadowOpacity.coerceIn(0f, 1f)
         overlay.gradientEnabled = gradientEnabled
         overlay.gradientEndColor = gradientEndColor
         overlay.gradientDirection = gradientDirection

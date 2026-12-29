@@ -1035,3 +1035,171 @@ fun PinDisableBottomSheet(
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PinVerifyBottomSheet(
+    title: String,
+    subtitle: String,
+    biometricsEnabled: Boolean = false,
+    onDismiss: () -> Unit,
+    onVerifyPin: (String) -> Boolean,
+    onSuccess: () -> Unit,
+) {
+    val context = LocalContext.current
+    val activity = remember(context) {
+        generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
+            .filterIsInstance<Activity>()
+            .firstOrNull()
+    }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val haptic = LocalHapticFeedback.current
+    val canUseBiometrics = remember(biometricsEnabled, context, activity) {
+        biometricsEnabled && activity != null && isBiometricHardwareAvailable(context)
+    }
+    var pin by remember { mutableStateOf("") }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var isSuccess by remember { mutableStateOf(false) }
+    val shakeOffset = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+
+    fun triggerBiometric() {
+        val act = activity ?: return
+        if (!canUseBiometrics) return
+        triggerBiometricPrompt(
+            activity = act,
+            title = title,
+            subtitle = subtitle,
+            onSuccess = {
+                isSuccess = true
+                scope.launch {
+                    delay(120)
+                    onSuccess()
+                }
+            }
+        )
+    }
+
+    LaunchedEffect(Unit) {
+        if (canUseBiometrics) {
+            triggerBiometric()
+        }
+    }
+
+    fun triggerShake(msg: String) {
+        errorMessage = msg
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        scope.launch {
+            shakeOffset.animateTo(
+                targetValue = 0f,
+                animationSpec = keyframes {
+                    durationMillis = 450
+                    -30f at 40 using FastOutSlowInEasing
+                    30f at 90 using FastOutSlowInEasing
+                    -24f at 140 using FastOutSlowInEasing
+                    24f at 190 using FastOutSlowInEasing
+                    -16f at 240 using FastOutSlowInEasing
+                    16f at 290 using FastOutSlowInEasing
+                    -8f at 340 using FastOutSlowInEasing
+                    8f at 390 using FastOutSlowInEasing
+                    0f at 450
+                }
+            )
+        }
+    }
+
+    fun handleDigit(digit: String) {
+        errorMessage = null
+        if (pin.length < 6) {
+            val next = pin + digit
+            pin = next
+            if (next.length >= 4 && onVerifyPin(next)) {
+                isSuccess = true
+                scope.launch {
+                    delay(160)
+                    onSuccess()
+                }
+            } else if (next.length == 6) {
+                triggerShake(context.getString(R.string.pin_incorrect))
+                pin = ""
+            }
+        }
+    }
+
+    fun handleBackspace() {
+        errorMessage = null
+        if (pin.isNotEmpty()) pin = pin.dropLast(1)
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Outlined.Lock,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(30.dp)
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+
+            Spacer(Modifier.height(20.dp))
+
+            PinDotsIndicator(
+                count = maxOf(4, pin.length),
+                filledCount = pin.length,
+                isError = errorMessage != null,
+                isSuccess = isSuccess,
+                shakeOffset = shakeOffset.value
+            )
+
+            Box(modifier = Modifier.height(28.dp), contentAlignment = Alignment.Center) {
+                if (errorMessage != null) {
+                    Text(
+                        text = errorMessage.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            PinKeypad(
+                hasBiometrics = canUseBiometrics,
+                onDigit = ::handleDigit,
+                onBackspace = ::handleBackspace,
+                onBiometric = { triggerBiometric() }
+            )
+        }
+    }
+}

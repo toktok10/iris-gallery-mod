@@ -1107,4 +1107,14 @@
     <string name="editor_text_gradient_diagonal">Diagonal</string>
     <string name="editor_text_effects_reset">Reset</string>
     <string name="editor_text_effects_done">Done</string>
+    <string name="editor_text_shadow_blur">Blur</string>
+    <string name="editor_text_shadow_offset_x">Horizontal</string>
+    <string name="editor_text_shadow_offset_y">Vertical</string>
+    <string name="editor_text_shadow_opacity">Shadow opacity</string>
+    <string name="editor_color_picker_title">Custom color</string>
+    <string name="editor_color_picker_hex">Hex</string>
+    <string name="editor_color_picker_apply">Apply</string>
+    <string name="albums_view_show_hidden_pin_desc">Show hidden files and folders (PIN required)</string>
+    <string name="pin_show_hidden_title">Unlock hidden items</string>
+    <string name="pin_show_hidden_subtitle">Enter your PIN to show hidden files and folders</string>
 </resources>

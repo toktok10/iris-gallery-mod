@@ -28,6 +28,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -396,6 +397,9 @@ fun EditorScreen(
     }
     var textShadowColor by remember { mutableIntStateOf(editorPrefs.getInt("last_text_shadow_color", android.graphics.Color.BLACK)) }
     var textShadowRadius by remember { mutableFloatStateOf(editorPrefs.getFloat("last_text_shadow_radius", 0f).coerceIn(0f, 0.35f)) }
+    var textShadowOffsetX by remember { mutableFloatStateOf(editorPrefs.getFloat("last_text_shadow_dx", 0f).coerceIn(-0.40f, 0.40f)) }
+    var textShadowOffsetY by remember { mutableFloatStateOf(editorPrefs.getFloat("last_text_shadow_dy", 0f).coerceIn(-0.40f, 0.40f)) }
+    var textShadowOpacity by remember { mutableFloatStateOf(editorPrefs.getFloat("last_text_shadow_opacity", 0.8f).coerceIn(0f, 1f)) }
     var textGradientEnabled by remember { mutableStateOf(editorPrefs.getBoolean("last_text_gradient_enabled", false)) }
     var textGradientEndColor by remember {
         mutableIntStateOf(editorPrefs.getInt("last_text_gradient_end_color", android.graphics.Color.parseColor("#FF9800")))
@@ -430,6 +434,9 @@ fun EditorScreen(
         outlineWidth: Float = textOutlineWidth,
         shadowColor: Int = textShadowColor,
         shadowRadius: Float = textShadowRadius,
+        shadowOffsetX: Float = textShadowOffsetX,
+        shadowOffsetY: Float = textShadowOffsetY,
+        shadowOpacity: Float = textShadowOpacity,
         gradientEnabled: Boolean = textGradientEnabled,
         gradientEndColor: Int = textGradientEndColor,
         gradientDirection: Int = textGradientDirection,
@@ -437,6 +444,9 @@ fun EditorScreen(
     ) {
         val clampedOutline = outlineWidth.coerceIn(0f, 0.28f)
         val clampedShadow = shadowRadius.coerceIn(0f, 0.35f)
+        val clampedShadowDx = shadowOffsetX.coerceIn(-0.40f, 0.40f)
+        val clampedShadowDy = shadowOffsetY.coerceIn(-0.40f, 0.40f)
+        val clampedShadowOpacity = shadowOpacity.coerceIn(0f, 1f)
         val clampedOpacity = opacity.coerceIn(0f, 1f)
         val clampedDir = gradientDirection.coerceIn(0, 2)
         textColor = color
@@ -450,6 +460,9 @@ fun EditorScreen(
         textOutlineWidth = clampedOutline
         textShadowColor = shadowColor
         textShadowRadius = clampedShadow
+        textShadowOffsetX = clampedShadowDx
+        textShadowOffsetY = clampedShadowDy
+        textShadowOpacity = clampedShadowOpacity
         textGradientEnabled = gradientEnabled
         textGradientEndColor = gradientEndColor
         textGradientDirection = clampedDir
@@ -467,6 +480,9 @@ fun EditorScreen(
             .putFloat("last_text_outline_width", clampedOutline)
             .putInt("last_text_shadow_color", shadowColor)
             .putFloat("last_text_shadow_radius", clampedShadow)
+            .putFloat("last_text_shadow_dx", clampedShadowDx)
+            .putFloat("last_text_shadow_dy", clampedShadowDy)
+            .putFloat("last_text_shadow_opacity", clampedShadowOpacity)
             .putBoolean("last_text_gradient_enabled", gradientEnabled)
             .putInt("last_text_gradient_end_color", gradientEndColor)
             .putInt("last_text_gradient_dir", clampedDir)
@@ -487,6 +503,9 @@ fun EditorScreen(
             outlineWidthRatio = clampedOutline,
             shadowColor = shadowColor,
             shadowRadiusRatio = clampedShadow,
+            shadowOffsetXRatio = clampedShadowDx,
+            shadowOffsetYRatio = clampedShadowDy,
+            shadowOpacity = clampedShadowOpacity,
             gradientEnabled = gradientEnabled,
             gradientEndColor = gradientEndColor,
             gradientDirection = clampedDir,
@@ -637,6 +656,9 @@ fun EditorScreen(
                                 }
                                 textShadowColor = overlay.shadowColor
                                 textShadowRadius = overlay.shadowRadiusRatio.coerceIn(0f, 0.35f)
+                                textShadowOffsetX = overlay.shadowOffsetXRatio.coerceIn(-0.40f, 0.40f)
+                                textShadowOffsetY = overlay.shadowOffsetYRatio.coerceIn(-0.40f, 0.40f)
+                                textShadowOpacity = overlay.shadowOpacity.coerceIn(0f, 1f)
                                 textGradientEnabled = overlay.gradientEnabled
                                 textGradientEndColor = overlay.gradientEndColor
                                 textGradientDirection = overlay.gradientDirection.coerceIn(0, 2)
@@ -867,7 +889,10 @@ fun EditorScreen(
                 textBold = textBold,
                 textItalic = textItalic,
                 textUnderline = textUnderline,
-                hasTextEffects = textOutlineWidth > 0.005f || textShadowRadius > 0.005f || textGradientEnabled || textOpacity < 0.995f,
+                hasTextEffects = textOutlineWidth > 0.005f ||
+                    (textShadowOpacity > 0.005f && (textShadowRadius > 0.005f || abs(textShadowOffsetX) > 0.005f || abs(textShadowOffsetY) > 0.005f)) ||
+                    textGradientEnabled ||
+                    textOpacity < 0.995f,
                 onOpenTextInput = { showTextInputDialog = true },
                 onOpenFontPicker = {
                     availableFonts = listEditorFonts(context)
@@ -1161,6 +1186,9 @@ fun EditorScreen(
                         .putFloat("last_text_outline_width", textOutlineWidth)
                         .putInt("last_text_shadow_color", textShadowColor)
                         .putFloat("last_text_shadow_radius", textShadowRadius)
+                        .putFloat("last_text_shadow_dx", textShadowOffsetX)
+                        .putFloat("last_text_shadow_dy", textShadowOffsetY)
+                        .putFloat("last_text_shadow_opacity", textShadowOpacity)
                         .putBoolean("last_text_gradient_enabled", textGradientEnabled)
                         .putInt("last_text_gradient_end_color", textGradientEndColor)
                         .putInt("last_text_gradient_dir", textGradientDirection)
@@ -1184,6 +1212,9 @@ fun EditorScreen(
                             outlineWidthRatio = textOutlineWidth,
                             shadowColor = textShadowColor,
                             shadowRadiusRatio = textShadowRadius,
+                            shadowOffsetXRatio = textShadowOffsetX,
+                            shadowOffsetYRatio = textShadowOffsetY,
+                            shadowOpacity = textShadowOpacity,
                             gradientEnabled = textGradientEnabled,
                             gradientEndColor = textGradientEndColor,
                             gradientDirection = textGradientDirection,
@@ -1204,6 +1235,9 @@ fun EditorScreen(
                             outlineWidthRatio = textOutlineWidth,
                             shadowColor = textShadowColor,
                             shadowRadiusRatio = textShadowRadius,
+                            shadowOffsetXRatio = textShadowOffsetX,
+                            shadowOffsetYRatio = textShadowOffsetY,
+                            shadowOpacity = textShadowOpacity,
                             gradientEnabled = textGradientEnabled,
                             gradientEndColor = textGradientEndColor,
                             gradientDirection = textGradientDirection,
@@ -1250,6 +1284,9 @@ fun EditorScreen(
             outlineWidth = textOutlineWidth,
             outlineColor = textOutlineColor,
             shadowRadius = textShadowRadius,
+            shadowOffsetX = textShadowOffsetX,
+            shadowOffsetY = textShadowOffsetY,
+            shadowOpacity = textShadowOpacity,
             shadowColor = textShadowColor,
             gradientEnabled = textGradientEnabled,
             gradientEndColor = textGradientEndColor,
@@ -1258,6 +1295,9 @@ fun EditorScreen(
             onOutlineWidthChange = { applyAndPersistTextStyle(outlineWidth = it) },
             onOutlineColorChange = { applyAndPersistTextStyle(outlineColor = it) },
             onShadowRadiusChange = { applyAndPersistTextStyle(shadowRadius = it) },
+            onShadowOffsetXChange = { applyAndPersistTextStyle(shadowOffsetX = it) },
+            onShadowOffsetYChange = { applyAndPersistTextStyle(shadowOffsetY = it) },
+            onShadowOpacityChange = { applyAndPersistTextStyle(shadowOpacity = it) },
             onShadowColorChange = { applyAndPersistTextStyle(shadowColor = it) },
             onGradientEnabledChange = { applyAndPersistTextStyle(gradientEnabled = it) },
             onGradientStartColorChange = { applyAndPersistTextStyle(color = it) },
@@ -1268,6 +1308,9 @@ fun EditorScreen(
                     opacity = 1f,
                     outlineWidth = 0f,
                     shadowRadius = 0f,
+                    shadowOffsetX = 0f,
+                    shadowOffsetY = 0f,
+                    shadowOpacity = 0.8f,
                     gradientEnabled = false,
                 )
             },
@@ -1367,6 +1410,9 @@ fun EditorScreen(
                         .putFloat("last_text_outline_width", outlineWidthToSave)
                         .putInt("last_text_shadow_color", last.shadowColor)
                         .putFloat("last_text_shadow_radius", last.shadowRadiusRatio)
+                        .putFloat("last_text_shadow_dx", last.shadowOffsetXRatio)
+                        .putFloat("last_text_shadow_dy", last.shadowOffsetYRatio)
+                        .putFloat("last_text_shadow_opacity", last.shadowOpacity)
                         .putBoolean("last_text_gradient_enabled", last.gradientEnabled)
                         .putInt("last_text_gradient_end_color", last.gradientEndColor)
                         .putInt("last_text_gradient_dir", last.gradientDirection)
@@ -2223,6 +2269,21 @@ private fun CompactColorSwatches(
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberScrollState()
+    var showColorPicker by remember { mutableStateOf(false) }
+    val isCustomSelected = active && selectedColor !in EDITOR_SWATCH_COLORS
+    val rainbowBrush = remember {
+        Brush.sweepGradient(
+            listOf(
+                Color(0xFFFF0000),
+                Color(0xFFFFFF00),
+                Color(0xFF00FF00),
+                Color(0xFF00FFFF),
+                Color(0xFF0000FF),
+                Color(0xFFFF00FF),
+                Color(0xFFFF0000),
+            )
+        )
+    }
     Row(
         modifier = modifier
             .fadingHorizontalEdges(scrollState, edgeWidth = 18.dp)
@@ -2230,6 +2291,34 @@ private fun CompactColorSwatches(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(if (isCustomSelected) Color(selectedColor) else MaterialTheme.colorScheme.surfaceContainerHigh)
+                .border(
+                    width = if (isCustomSelected) 2.5.dp else 2.dp,
+                    brush = rainbowBrush,
+                    shape = CircleShape
+                )
+                .clickable { showColorPicker = true },
+            contentAlignment = Alignment.Center
+        ) {
+            val iconTint = if (isCustomSelected) {
+                val lum = (0.299f * android.graphics.Color.red(selectedColor) +
+                    0.587f * android.graphics.Color.green(selectedColor) +
+                    0.114f * android.graphics.Color.blue(selectedColor)) / 255f
+                if (lum > 0.6f) Color.Black else Color.White
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            }
+            Icon(
+                imageVector = if (isCustomSelected) Icons.Filled.Check else Icons.Outlined.ColorLens,
+                contentDescription = stringResource(R.string.editor_color_picker_title),
+                tint = iconTint,
+                modifier = Modifier.size(15.dp)
+            )
+        }
         EDITOR_SWATCH_COLORS.forEach { c ->
             val picked = active && selectedColor == c
             Box(
@@ -2260,6 +2349,234 @@ private fun CompactColorSwatches(
             }
         }
     }
+    if (showColorPicker) {
+        EditorColorPickerDialog(
+            initialColor = selectedColor,
+            onColorSelected = { color ->
+                onSelect(color)
+                showColorPicker = false
+            },
+            onDismiss = { showColorPicker = false }
+        )
+    }
+}
+
+@Composable
+private fun EditorColorPickerDialog(
+    initialColor: Int,
+    onColorSelected: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val initialHsv = remember(initialColor) {
+        FloatArray(3).also { android.graphics.Color.colorToHSV(initialColor or -0x1000000, it) }
+    }
+    var hue by remember(initialColor) { mutableFloatStateOf(initialHsv[0].coerceIn(0f, 360f)) }
+    var sat by remember(initialColor) { mutableFloatStateOf(initialHsv[1].coerceIn(0f, 1f)) }
+    var value by remember(initialColor) { mutableFloatStateOf(initialHsv[2].coerceIn(0f, 1f)) }
+
+    val currentColor = android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, value))
+    val red = android.graphics.Color.red(currentColor)
+    val green = android.graphics.Color.green(currentColor)
+    val blue = android.graphics.Color.blue(currentColor)
+    var hexInput by remember(initialColor) {
+        mutableStateOf(String.format("%02X%02X%02X", red, green, blue))
+    }
+
+    fun syncFromRgb(r: Int, g: Int, b: Int) {
+        val hsv = FloatArray(3)
+        android.graphics.Color.RGBToHSV(r.coerceIn(0, 255), g.coerceIn(0, 255), b.coerceIn(0, 255), hsv)
+        hue = hsv[0]
+        sat = hsv[1]
+        value = hsv[2]
+        hexInput = String.format("%02X%02X%02X", r.coerceIn(0, 255), g.coerceIn(0, 255), b.coerceIn(0, 255))
+    }
+
+    fun syncHexFromHsv() {
+        val c = android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, value))
+        hexInput = String.format(
+            "%02X%02X%02X",
+            android.graphics.Color.red(c),
+            android.graphics.Color.green(c),
+            android.graphics.Color.blue(c)
+        )
+    }
+
+    val hueColor = remember(hue) {
+        Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, 1f, 1f)))
+    }
+    val hueSpectrum = remember {
+        listOf(
+            Color(0xFFFF0000),
+            Color(0xFFFFFF00),
+            Color(0xFF00FF00),
+            Color(0xFF00FFFF),
+            Color(0xFF0000FF),
+            Color(0xFFFF00FF),
+            Color(0xFFFF0000),
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.editor_color_picker_title)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(currentColor))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
+                    )
+                    OutlinedTextField(
+                        value = hexInput,
+                        onValueChange = { raw ->
+                            val filtered = raw.uppercase().filter { it in '0'..'9' || it in 'A'..'F' }.take(6)
+                            hexInput = filtered
+                            if (filtered.length == 6) {
+                                runCatching {
+                                    val parsed = android.graphics.Color.parseColor("#$filtered")
+                                    syncFromRgb(
+                                        android.graphics.Color.red(parsed),
+                                        android.graphics.Color.green(parsed),
+                                        android.graphics.Color.blue(parsed),
+                                    )
+                                }
+                            }
+                        },
+                        label = { Text(stringResource(R.string.editor_color_picker_hex)) },
+                        prefix = { Text("#") },
+                        singleLine = true,
+                        modifier = Modifier.width(124.dp),
+                        shape = RoundedCornerShape(10.dp),
+                    )
+                }
+
+                // 2D Saturation / Value square
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(140.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
+                        .pointerInput(hue) {
+                            detectTapGestures { offset ->
+                                sat = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                value = 1f - (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                syncHexFromHsv()
+                            }
+                        }
+                        .pointerInput(hue) {
+                            detectDragGestures { change, _ ->
+                                change.consume()
+                                sat = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                value = 1f - (change.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                syncHexFromHsv()
+                            }
+                        }
+                ) {
+                    drawRect(brush = Brush.horizontalGradient(listOf(Color.White, hueColor)))
+                    drawRect(brush = Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
+                    val cx = sat * size.width
+                    val cy = (1f - value) * size.height
+                    drawCircle(color = Color.Black, radius = 9.dp.toPx(), center = Offset(cx, cy))
+                    drawCircle(color = Color.White, radius = 7.dp.toPx(), center = Offset(cx, cy))
+                    drawCircle(color = Color(currentColor), radius = 4.5.dp.toPx(), center = Offset(cx, cy))
+                }
+
+                // Hue spectrum bar
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(26.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(13.dp))
+                        .pointerInput(Unit) {
+                            detectTapGestures { offset ->
+                                hue = ((offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)) * 360f
+                                syncHexFromHsv()
+                            }
+                        }
+                        .pointerInput(Unit) {
+                            detectDragGestures { change, _ ->
+                                change.consume()
+                                hue = ((change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)) * 360f
+                                syncHexFromHsv()
+                            }
+                        }
+                ) {
+                    drawRect(brush = Brush.horizontalGradient(hueSpectrum))
+                    val hx = (hue / 360f).coerceIn(0f, 1f) * size.width
+                    drawCircle(color = Color.Black, radius = 10.dp.toPx(), center = Offset(hx, size.height / 2f))
+                    drawCircle(color = Color.White, radius = 8.dp.toPx(), center = Offset(hx, size.height / 2f))
+                    drawCircle(color = hueColor, radius = 5.5.dp.toPx(), center = Offset(hx, size.height / 2f))
+                }
+
+                // RGB sliders
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("R", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color(0xFFF44336), modifier = Modifier.width(16.dp))
+                    Slider(
+                        value = red.toFloat(),
+                        onValueChange = { syncFromRgb(it.roundToInt(), green, blue) },
+                        valueRange = 0f..255f,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text("$red", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(30.dp), textAlign = TextAlign.End)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("G", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color(0xFF4CAF50), modifier = Modifier.width(16.dp))
+                    Slider(
+                        value = green.toFloat(),
+                        onValueChange = { syncFromRgb(red, it.roundToInt(), blue) },
+                        valueRange = 0f..255f,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text("$green", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(30.dp), textAlign = TextAlign.End)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("B", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color(0xFF2196F3), modifier = Modifier.width(16.dp))
+                    Slider(
+                        value = blue.toFloat(),
+                        onValueChange = { syncFromRgb(red, green, it.roundToInt()) },
+                        valueRange = 0f..255f,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text("$blue", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(30.dp), textAlign = TextAlign.End)
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onColorSelected(currentColor) }) {
+                Text(stringResource(R.string.editor_color_picker_apply))
+            }
+        }
+    )
 }
 
 @Composable
@@ -2876,6 +3193,9 @@ private fun TextEffectsDialog(
     outlineWidth: Float,
     outlineColor: Int,
     shadowRadius: Float,
+    shadowOffsetX: Float,
+    shadowOffsetY: Float,
+    shadowOpacity: Float,
     shadowColor: Int,
     gradientEnabled: Boolean,
     gradientEndColor: Int,
@@ -2884,6 +3204,9 @@ private fun TextEffectsDialog(
     onOutlineWidthChange: (Float) -> Unit,
     onOutlineColorChange: (Int) -> Unit,
     onShadowRadiusChange: (Float) -> Unit,
+    onShadowOffsetXChange: (Float) -> Unit,
+    onShadowOffsetYChange: (Float) -> Unit,
+    onShadowOpacityChange: (Float) -> Unit,
     onShadowColorChange: (Int) -> Unit,
     onGradientEnabledChange: (Boolean) -> Unit,
     onGradientStartColorChange: (Int) -> Unit,
@@ -2895,7 +3218,12 @@ private fun TextEffectsDialog(
     val offStr = stringResource(R.string.editor_text_outline_off)
     val opacityPct = (opacity.coerceIn(0f, 1f) * 100f).roundToInt()
     val outlinePct = (outlineWidth / 0.28f * 100f).roundToInt().coerceIn(0, 100)
-    val shadowPct = (shadowRadius / 0.35f * 100f).roundToInt().coerceIn(0, 100)
+    val shadowBlurPct = (shadowRadius / 0.35f * 100f).roundToInt().coerceIn(0, 100)
+    val shadowDxPct = (shadowOffsetX / 0.40f * 100f).roundToInt().coerceIn(-100, 100)
+    val shadowDyPct = (shadowOffsetY / 0.40f * 100f).roundToInt().coerceIn(-100, 100)
+    val shadowOpacityPct = (shadowOpacity.coerceIn(0f, 1f) * 100f).roundToInt()
+    val shadowActive = shadowOpacity > 0.005f &&
+        (shadowRadius > 0.005f || abs(shadowOffsetX) > 0.005f || abs(shadowOffsetY) > 0.005f)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2903,7 +3231,7 @@ private fun TextEffectsDialog(
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 // Opacity (0% - 100%)
                 Row(
@@ -2968,7 +3296,7 @@ private fun TextEffectsDialog(
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
-                // Shadow blur & color
+                // Shadow controls (Blur, Horizontal X, Vertical Y, Opacity, Color)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -2980,24 +3308,119 @@ private fun TextEffectsDialog(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = if (shadowRadius <= 0.005f) offStr else "$shadowPct%",
+                        text = if (!shadowActive) offStr else "${shadowOpacityPct}%",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
-                Slider(
-                    value = shadowRadius.coerceIn(0f, 0.35f),
-                    onValueChange = onShadowRadiusChange,
-                    valueRange = 0f..0.35f,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.editor_text_shadow_blur),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(68.dp)
+                    )
+                    Slider(
+                        value = shadowRadius.coerceIn(0f, 0.35f),
+                        onValueChange = onShadowRadiusChange,
+                        valueRange = 0f..0.35f,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "$shadowBlurPct%",
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.width(38.dp),
+                        textAlign = TextAlign.End
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.editor_text_shadow_offset_x),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(68.dp)
+                    )
+                    Slider(
+                        value = shadowOffsetX.coerceIn(-0.40f, 0.40f),
+                        onValueChange = onShadowOffsetXChange,
+                        valueRange = -0.40f..0.40f,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = if (shadowDxPct > 0) "+$shadowDxPct" else "$shadowDxPct",
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.width(38.dp),
+                        textAlign = TextAlign.End
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.editor_text_shadow_offset_y),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(68.dp)
+                    )
+                    Slider(
+                        value = shadowOffsetY.coerceIn(-0.40f, 0.40f),
+                        onValueChange = onShadowOffsetYChange,
+                        valueRange = -0.40f..0.40f,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = if (shadowDyPct > 0) "+$shadowDyPct" else "$shadowDyPct",
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.width(38.dp),
+                        textAlign = TextAlign.End
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.editor_text_opacity),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(68.dp)
+                    )
+                    Slider(
+                        value = shadowOpacity.coerceIn(0f, 1f),
+                        onValueChange = onShadowOpacityChange,
+                        valueRange = 0f..1f,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "$shadowOpacityPct%",
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.width(38.dp),
+                        textAlign = TextAlign.End
+                    )
+                }
                 CompactColorSwatches(
                     selectedColor = shadowColor,
-                    active = shadowRadius > 0.005f,
+                    active = shadowActive,
                     onSelect = { c ->
                         onShadowColorChange(c)
-                        if (shadowRadius <= 0.005f) onShadowRadiusChange(0.12f)
+                        if (!shadowActive) {
+                            onShadowRadiusChange(0.08f)
+                            onShadowOffsetXChange(0.04f)
+                            onShadowOffsetYChange(0.04f)
+                            if (shadowOpacity <= 0.005f) onShadowOpacityChange(0.8f)
+                        }
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
