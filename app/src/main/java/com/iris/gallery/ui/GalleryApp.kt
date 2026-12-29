@@ -320,13 +320,12 @@ internal fun GalleryApp(
         mutableStateOf(!settings.appLockEnabled || !settings.hasPin || isSessionAppUnlocked)
     }
     LaunchedEffect(Unit) {
-        if (settingsPreferences.state.value.hasPin && settingsPreferences.state.value.showHiddenItems) {
+        if (settingsPreferences.state.value.showHiddenItems) {
             settingsPreferences.setShowHiddenItems(false)
         }
     }
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentShowHiddenItems by androidx.compose.runtime.rememberUpdatedState(settings.showHiddenItems)
-    val currentHasPin by androidx.compose.runtime.rememberUpdatedState(settings.hasPin)
     val currentAwaitingHiddenGrant by androidx.compose.runtime.rememberUpdatedState(awaitingHiddenAllFilesAccessGrant)
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -334,7 +333,8 @@ internal fun GalleryApp(
                 if (!isVaultAuthInProgress) {
                     lockedAuthorized = false
                 }
-                if (currentHasPin && currentShowHiddenItems && !isVaultAuthInProgress && !currentAwaitingHiddenGrant) {
+                val isConfigChange = (context as? Activity)?.isChangingConfigurations == true
+                if (currentShowHiddenItems && !isVaultAuthInProgress && !currentAwaitingHiddenGrant && !isConfigChange) {
                     settingsPreferences.setShowHiddenItems(false)
                 }
                 viewModel.flushPendingAutoBackup()

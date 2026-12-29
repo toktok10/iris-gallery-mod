@@ -1117,4 +1117,9 @@
     <string name="albums_view_show_hidden_pin_desc">Show hidden files and folders (PIN required)</string>
     <string name="pin_show_hidden_title">Unlock hidden items</string>
     <string name="pin_show_hidden_subtitle">Enter your PIN to show hidden files and folders</string>
+    <string name="editor_color_pick_from_image">Pick from image</string>
+    <string name="editor_eyedropper_hint">Drag on image to pick color</string>
+    <string name="editor_eyedropper_tune">RGB/HSV</string>
+    <string name="editor_text_shadow_x_short">X</string>
+    <string name="editor_text_shadow_y_short">Y</string>
 </resources>

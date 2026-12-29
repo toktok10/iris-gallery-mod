@@ -37,6 +37,9 @@ class MainActivity : ComponentActivity() {
         IrisPhotoWidget.refreshAll(this)
         enableEdgeToEdge()
         val settingsPreferences = SettingsPreferences(this)
+        if (savedInstanceState == null && settingsPreferences.state.value.showHiddenItems) {
+            settingsPreferences.setShowHiddenItems(false)
+        }
         val initialSettings = settingsPreferences.state.value
         val isDark = when (initialSettings.themeMode) {
             com.iris.gallery.data.ThemeMode.LIGHT -> false

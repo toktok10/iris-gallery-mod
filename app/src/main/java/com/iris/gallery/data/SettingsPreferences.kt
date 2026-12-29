@@ -579,6 +579,7 @@ class SettingsPreferences(context: Context) {
         synchronized(sharedLock) {
             val current = _state.value
             val merged = restored.copy(
+                showHiddenItems = false,
                 appLockPinHash = current.appLockPinHash,
                 appLockPinSalt = current.appLockPinSalt,
                 appLockEnabled = current.appLockEnabled,
@@ -627,7 +628,7 @@ class SettingsPreferences(context: Context) {
             }.getOrDefault(PhotoGridLayout.MOSAIC),
             animateGifThumbnails = prefs.getBoolean("animate_gif_thumbnails", false),
             groupRawJpegPairs = prefs.getBoolean("group_raw_jpeg_pairs", true),
-            showHiddenItems = prefs.getBoolean("show_hidden_items", false),
+            showHiddenItems = false,
             photoGridSize = prefs.getFloat("photo_grid_size", 105f),
             mosaicRowSize = prefs.getFloat("mosaic_row_size", 120f).coerceIn(56f, 260f),
             albumGridSize = prefs.getFloat("album_grid_size", 156f),
@@ -754,7 +755,7 @@ class SettingsPreferences(context: Context) {
             .putString("photo_grid_layout", state.photoGridLayout.name)
             .putBoolean("animate_gif_thumbnails", state.animateGifThumbnails)
             .putBoolean("group_raw_jpeg_pairs", state.groupRawJpegPairs)
-            .putBoolean("show_hidden_items", state.showHiddenItems)
+            .putBoolean("show_hidden_items", false)
             .putFloat("photo_grid_size", state.photoGridSize)
             .putFloat("mosaic_row_size", state.mosaicRowSize)
             .putFloat("album_grid_size", state.albumGridSize)

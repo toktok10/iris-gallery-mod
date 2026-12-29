@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -68,6 +69,7 @@ import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Colorize
 import androidx.compose.material.icons.outlined.ColorLens
 import androidx.compose.material.icons.outlined.Compare
 import androidx.compose.material.icons.outlined.Contrast
@@ -102,6 +104,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
@@ -111,7 +114,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -132,8 +137,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -146,6 +155,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -157,6 +168,17 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+private data class EyedropperSession(
+    val snapshot: Bitmap,
+    val initialColor: Int,
+    val currentColor: Int,
+    val touchPos: Offset? = null,
+    val onApply: (Int) -> Unit,
+    val onReopenPicker: (Int) -> Unit,
+)
+
+private val LocalImageColorPicker = compositionLocalOf<((Int, (Int) -> Unit, (Int) -> Unit) -> Unit)?> { null }
 
 enum class EditorCategory {
     TRANSFORM,
@@ -411,7 +433,9 @@ fun EditorScreen(
     var lastTextRotation by remember { mutableFloatStateOf(editorPrefs.getFloat("last_text_rotation", 0f)) }
     var availableFonts by remember { mutableStateOf(listEditorFonts(context)) }
     var showFontPickerDialog by remember { mutableStateOf(false) }
-    var showTextEffectsDialog by remember { mutableStateOf(false) }
+    var showTextEffectsPanel by remember { mutableStateOf(false) }
+    var activeTextEffectTab by remember { mutableIntStateOf(0) }
+    var eyedropperSession by remember { mutableStateOf<EyedropperSession?>(null) }
     var webpQuality by remember { mutableIntStateOf(editorPrefs.getInt("webp_quality", ExportFormat.WEBP.defaultQuality).coerceIn(70, 100)) }
     var jpegQuality by remember { mutableIntStateOf(editorPrefs.getInt("jpeg_quality", ExportFormat.JPEG.defaultQuality).coerceIn(70, 100)) }
     var showTextInputDialog by remember { mutableStateOf(false) }
@@ -731,6 +755,18 @@ fun EditorScreen(
                     .padding(horizontal = 8.dp, vertical = 6.dp)
             )
 
+            eyedropperSession?.let { activeEyedropper ->
+                CanvasEyedropperOverlay(
+                    session = activeEyedropper,
+                    onSample = { color, pos ->
+                        eyedropperSession = eyedropperSession?.copy(currentColor = color, touchPos = pos)
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                )
+            }
+
             if (transformedPreview == null) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -861,6 +897,7 @@ fun EditorScreen(
                 onSubModeChange = {
                     markupSubMode = it
                     if (it != MarkupSubMode.TEXT) {
+                        showTextEffectsPanel = false
                         editorView?.selectedTextId = null
                         selectedOverlay = null
                     }
@@ -889,7 +926,8 @@ fun EditorScreen(
                 textBold = textBold,
                 textItalic = textItalic,
                 textUnderline = textUnderline,
-                hasTextEffects = textOutlineWidth > 0.005f ||
+                hasTextEffects = showTextEffectsPanel ||
+                    textOutlineWidth > 0.005f ||
                     (textShadowOpacity > 0.005f && (textShadowRadius > 0.005f || abs(textShadowOffsetX) > 0.005f || abs(textShadowOffsetY) > 0.005f)) ||
                     textGradientEnabled ||
                     textOpacity < 0.995f,
@@ -901,7 +939,7 @@ fun EditorScreen(
                 onToggleTextBold = { applyAndPersistTextStyle(bold = !textBold) },
                 onToggleTextItalic = { applyAndPersistTextStyle(italic = !textItalic) },
                 onToggleTextUnderline = { applyAndPersistTextStyle(underline = !textUnderline) },
-                onOpenTextEffects = { showTextEffectsDialog = true },
+                onOpenTextEffects = { showTextEffectsPanel = !showTextEffectsPanel },
                 onTextColorChange = { c -> applyAndPersistTextStyle(color = c) },
                 onCycleTextBgStyle = { applyAndPersistTextStyle(bgStyle = (textBgStyle + 1) % 3) },
                 onTextSizeChange = { size -> applyAndPersistTextStyle(sizeRatio = size) },
@@ -937,6 +975,72 @@ fun EditorScreen(
         }
     }
 
+    val launchImageEyedropper: (Int, (Int) -> Unit, (Int) -> Unit) -> Unit = { initialColor, onApply, onReopenPicker ->
+        val snap = editorView?.captureVisualSnapshot()
+        if (snap != null) {
+            eyedropperSession = EyedropperSession(
+                snapshot = snap,
+                initialColor = initialColor,
+                currentColor = initialColor,
+                touchPos = null,
+                onApply = onApply,
+                onReopenPicker = onReopenPicker,
+            )
+        }
+    }
+
+    val textEffectsInlineHost: @Composable (Boolean) -> Unit = { isLandscape ->
+        TextEffectsInlinePanel(
+            isLandscape = isLandscape,
+            activeTab = activeTextEffectTab,
+            onTabChange = { activeTextEffectTab = it },
+            textColor = textColor,
+            opacity = textOpacity,
+            outlineWidth = textOutlineWidth,
+            outlineColor = textOutlineColor,
+            shadowRadius = textShadowRadius,
+            shadowOffsetX = textShadowOffsetX,
+            shadowOffsetY = textShadowOffsetY,
+            shadowOpacity = textShadowOpacity,
+            shadowColor = textShadowColor,
+            gradientEnabled = textGradientEnabled,
+            gradientEndColor = textGradientEndColor,
+            gradientDirection = textGradientDirection,
+            onOpacityChange = { applyAndPersistTextStyle(opacity = it) },
+            onOutlineWidthChange = { applyAndPersistTextStyle(outlineWidth = it) },
+            onOutlineColorChange = { applyAndPersistTextStyle(outlineColor = it) },
+            onShadowRadiusChange = { applyAndPersistTextStyle(shadowRadius = it) },
+            onShadowOffsetXChange = { applyAndPersistTextStyle(shadowOffsetX = it) },
+            onShadowOffsetYChange = { applyAndPersistTextStyle(shadowOffsetY = it) },
+            onShadowOpacityChange = { applyAndPersistTextStyle(shadowOpacity = it) },
+            onShadowColorChange = { applyAndPersistTextStyle(shadowColor = it) },
+            onGradientEnabledChange = { applyAndPersistTextStyle(gradientEnabled = it) },
+            onGradientStartColorChange = { applyAndPersistTextStyle(color = it) },
+            onGradientEndColorChange = { applyAndPersistTextStyle(gradientEndColor = it) },
+            onGradientDirectionChange = { applyAndPersistTextStyle(gradientDirection = it) },
+            onReset = {
+                applyAndPersistTextStyle(
+                    opacity = 1f,
+                    outlineWidth = 0f,
+                    shadowRadius = 0f,
+                    shadowOffsetX = 0f,
+                    shadowOffsetY = 0f,
+                    shadowOpacity = 0.8f,
+                    gradientEnabled = false,
+                )
+            },
+            onDone = { showTextEffectsPanel = false },
+        )
+    }
+
+    BackHandler(enabled = eyedropperSession != null) {
+        eyedropperSession = null
+    }
+    BackHandler(enabled = showTextEffectsPanel && eyedropperSession == null) {
+        showTextEffectsPanel = false
+    }
+
+    CompositionLocalProvider(LocalImageColorPicker provides launchImageEyedropper) {
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -1051,39 +1155,67 @@ fun EditorScreen(
                                 .navigationBarsPadding(),
                             verticalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                AnimatedContent(
-                                    targetState = category,
-                                    transitionSpec = {
-                                        fadeIn(tween(150)) togetherWith fadeOut(tween(100))
+                            val activeEyedropper = eyedropperSession
+                            if (activeEyedropper != null) {
+                                EyedropperBottomBar(
+                                    currentColor = activeEyedropper.currentColor,
+                                    isLandscape = true,
+                                    onCancel = { eyedropperSession = null },
+                                    onOpenRgbHsv = {
+                                        val s = eyedropperSession
+                                        eyedropperSession = null
+                                        s?.onReopenPicker?.invoke(s.currentColor)
                                     },
-                                    label = "EditorCategorySwitchLandscape"
-                                ) { currentCategory ->
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        controlsDeckContent(currentCategory)
+                                    onApply = {
+                                        val s = eyedropperSession
+                                        eyedropperSession = null
+                                        s?.onApply?.invoke(s.currentColor)
+                                    }
+                                )
+                            } else if (showTextEffectsPanel) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                ) {
+                                    textEffectsInlineHost(true)
+                                }
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    AnimatedContent(
+                                        targetState = category,
+                                        transitionSpec = {
+                                            fadeIn(tween(150)) togetherWith fadeOut(tween(100))
+                                        },
+                                        label = "EditorCategorySwitchLandscape"
+                                    ) { currentCategory ->
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            controlsDeckContent(currentCategory)
+                                        }
                                     }
                                 }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+                                EditorCategoryBar(
+                                    selected = category,
+                                    onSelect = { next ->
+                                        category = next
+                                        if (next != EditorCategory.MARKUP) {
+                                            showTextEffectsPanel = false
+                                            editorView?.selectedTextId = null
+                                            selectedOverlay = null
+                                        }
+                                    }
+                                )
                             }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
-                            EditorCategoryBar(
-                                selected = category,
-                                onSelect = { next ->
-                                    category = next
-                                    if (next != EditorCategory.MARKUP) {
-                                        editorView?.selectedTextId = null
-                                        selectedOverlay = null
-                                    }
-                                }
-                            )
                         }
                     }
                 }
@@ -1101,42 +1233,65 @@ fun EditorScreen(
                             .navigationBarsPadding()
                     ) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(136.dp)
-                                .padding(top = 6.dp, bottom = 4.dp)
-                        ) {
-                            AnimatedContent(
-                                targetState = category,
-                                transitionSpec = {
-                                    fadeIn(tween(150)) togetherWith fadeOut(tween(100))
+                        val activeEyedropper = eyedropperSession
+                        if (activeEyedropper != null) {
+                            EyedropperBottomBar(
+                                currentColor = activeEyedropper.currentColor,
+                                isLandscape = false,
+                                onCancel = { eyedropperSession = null },
+                                onOpenRgbHsv = {
+                                    val s = eyedropperSession
+                                    eyedropperSession = null
+                                    s?.onReopenPicker?.invoke(s.currentColor)
                                 },
-                                label = "EditorCategorySwitch"
-                            ) { currentCategory ->
-                                Column(
-                                    modifier = Modifier.fillMaxSize(),
-                                    verticalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    controlsDeckContent(currentCategory)
+                                onApply = {
+                                    val s = eyedropperSession
+                                    eyedropperSession = null
+                                    s?.onApply?.invoke(s.currentColor)
+                                }
+                            )
+                        } else if (showTextEffectsPanel) {
+                            textEffectsInlineHost(false)
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(136.dp)
+                                    .padding(top = 6.dp, bottom = 4.dp)
+                            ) {
+                                AnimatedContent(
+                                    targetState = category,
+                                    transitionSpec = {
+                                        fadeIn(tween(150)) togetherWith fadeOut(tween(100))
+                                    },
+                                    label = "EditorCategorySwitch"
+                                ) { currentCategory ->
+                                    Column(
+                                        modifier = Modifier.fillMaxSize(),
+                                        verticalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        controlsDeckContent(currentCategory)
+                                    }
                                 }
                             }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
+                            EditorCategoryBar(
+                                selected = category,
+                                onSelect = { next ->
+                                    category = next
+                                    if (next != EditorCategory.MARKUP) {
+                                        showTextEffectsPanel = false
+                                        editorView?.selectedTextId = null
+                                        selectedOverlay = null
+                                    }
+                                }
+                            )
                         }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
-                        EditorCategoryBar(
-                            selected = category,
-                            onSelect = { next ->
-                                category = next
-                                if (next != EditorCategory.MARKUP) {
-                                    editorView?.selectedTextId = null
-                                    selectedOverlay = null
-                                }
-                            }
-                        )
                     }
                 }
             }
         }
+    }
     }
 
     if (showDiscardDialog) {
@@ -1274,47 +1429,6 @@ fun EditorScreen(
                 }
             },
             onDismiss = { showFontPickerDialog = false }
-        )
-    }
-
-    if (showTextEffectsDialog) {
-        TextEffectsDialog(
-            textColor = textColor,
-            opacity = textOpacity,
-            outlineWidth = textOutlineWidth,
-            outlineColor = textOutlineColor,
-            shadowRadius = textShadowRadius,
-            shadowOffsetX = textShadowOffsetX,
-            shadowOffsetY = textShadowOffsetY,
-            shadowOpacity = textShadowOpacity,
-            shadowColor = textShadowColor,
-            gradientEnabled = textGradientEnabled,
-            gradientEndColor = textGradientEndColor,
-            gradientDirection = textGradientDirection,
-            onOpacityChange = { applyAndPersistTextStyle(opacity = it) },
-            onOutlineWidthChange = { applyAndPersistTextStyle(outlineWidth = it) },
-            onOutlineColorChange = { applyAndPersistTextStyle(outlineColor = it) },
-            onShadowRadiusChange = { applyAndPersistTextStyle(shadowRadius = it) },
-            onShadowOffsetXChange = { applyAndPersistTextStyle(shadowOffsetX = it) },
-            onShadowOffsetYChange = { applyAndPersistTextStyle(shadowOffsetY = it) },
-            onShadowOpacityChange = { applyAndPersistTextStyle(shadowOpacity = it) },
-            onShadowColorChange = { applyAndPersistTextStyle(shadowColor = it) },
-            onGradientEnabledChange = { applyAndPersistTextStyle(gradientEnabled = it) },
-            onGradientStartColorChange = { applyAndPersistTextStyle(color = it) },
-            onGradientEndColorChange = { applyAndPersistTextStyle(gradientEndColor = it) },
-            onGradientDirectionChange = { applyAndPersistTextStyle(gradientDirection = it) },
-            onReset = {
-                applyAndPersistTextStyle(
-                    opacity = 1f,
-                    outlineWidth = 0f,
-                    shadowRadius = 0f,
-                    shadowOffsetX = 0f,
-                    shadowOffsetY = 0f,
-                    shadowOpacity = 0.8f,
-                    gradientEnabled = false,
-                )
-            },
-            onDismiss = { showTextEffectsDialog = false }
         )
     }
 
@@ -2270,6 +2384,8 @@ private fun CompactColorSwatches(
 ) {
     val scrollState = rememberScrollState()
     var showColorPicker by remember { mutableStateOf(false) }
+    var pickerInitialColor by remember { mutableIntStateOf(selectedColor) }
+    val imageColorPicker = LocalImageColorPicker.current
     val isCustomSelected = active && selectedColor !in EDITOR_SWATCH_COLORS
     val rainbowBrush = remember {
         Brush.sweepGradient(
@@ -2301,7 +2417,10 @@ private fun CompactColorSwatches(
                     brush = rainbowBrush,
                     shape = CircleShape
                 )
-                .clickable { showColorPicker = true },
+                .clickable {
+                    pickerInitialColor = selectedColor
+                    showColorPicker = true
+                },
             contentAlignment = Alignment.Center
         ) {
             val iconTint = if (isCustomSelected) {
@@ -2351,10 +2470,23 @@ private fun CompactColorSwatches(
     }
     if (showColorPicker) {
         EditorColorPickerDialog(
-            initialColor = selectedColor,
+            initialColor = pickerInitialColor,
             onColorSelected = { color ->
                 onSelect(color)
                 showColorPicker = false
+            },
+            onPickFromImage = imageColorPicker?.let { launch ->
+                { currentColor ->
+                    showColorPicker = false
+                    launch(
+                        currentColor,
+                        { picked -> onSelect(picked) },
+                        { picked ->
+                            pickerInitialColor = picked
+                            showColorPicker = true
+                        }
+                    )
+                }
             },
             onDismiss = { showColorPicker = false }
         )
@@ -2365,6 +2497,7 @@ private fun CompactColorSwatches(
 private fun EditorColorPickerDialog(
     initialColor: Int,
     onColorSelected: (Int) -> Unit,
+    onPickFromImage: ((Int) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val initialHsv = remember(initialColor) {
@@ -2459,6 +2592,26 @@ private fun EditorColorPickerDialog(
                         modifier = Modifier.width(124.dp),
                         shape = RoundedCornerShape(10.dp),
                     )
+                }
+
+                if (onPickFromImage != null) {
+                    OutlinedButton(
+                        onClick = { onPickFromImage(currentColor) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Colorize,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.editor_color_pick_from_image),
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
                 }
 
                 // 2D Saturation / Value square
@@ -3187,7 +3340,51 @@ private fun TextFontPickerDialog(
 }
 
 @Composable
-private fun TextEffectsDialog(
+private fun CompactEffectSliderRow(
+    label: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    formattedValue: String,
+    onValueChange: (Float) -> Unit,
+    labelWidth: Dp = 54.dp,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(30.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.width(labelWidth)
+        )
+        Slider(
+            value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = formattedValue,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.width(38.dp),
+            textAlign = TextAlign.End
+        )
+    }
+}
+
+@Composable
+private fun TextEffectsInlinePanel(
+    isLandscape: Boolean,
+    activeTab: Int,
+    onTabChange: (Int) -> Unit,
     textColor: Int,
     opacity: Float,
     outlineWidth: Float,
@@ -3213,7 +3410,7 @@ private fun TextEffectsDialog(
     onGradientEndColorChange: (Int) -> Unit,
     onGradientDirectionChange: (Int) -> Unit,
     onReset: () -> Unit,
-    onDismiss: () -> Unit,
+    onDone: () -> Unit,
 ) {
     val offStr = stringResource(R.string.editor_text_outline_off)
     val opacityPct = (opacity.coerceIn(0f, 1f) * 100f).roundToInt()
@@ -3224,289 +3421,510 @@ private fun TextEffectsDialog(
     val shadowOpacityPct = (shadowOpacity.coerceIn(0f, 1f) * 100f).roundToInt()
     val shadowActive = shadowOpacity > 0.005f &&
         (shadowRadius > 0.005f || abs(shadowOffsetX) > 0.005f || abs(shadowOffsetY) > 0.005f)
+    val outlineActive = outlineWidth > 0.005f
+    val opacityModified = opacity < 0.995f
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.editor_text_effects_dialog_title)) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+    val tabs = listOf(
+        Pair(stringResource(R.string.editor_text_opacity), opacityModified),
+        Pair(stringResource(R.string.editor_text_outline_thickness), outlineActive),
+        Pair(stringResource(R.string.editor_text_shadow), shadowActive),
+        Pair(stringResource(R.string.editor_text_gradient), gradientEnabled),
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (isLandscape) Modifier.fillMaxHeight() else Modifier)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        // Header row: horizontal category tabs + Reset + Done
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            val tabScroll = rememberScrollState()
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fadingHorizontalEdges(tabScroll, edgeWidth = 14.dp)
+                    .horizontalScroll(tabScroll),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // Opacity (0% - 100%)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.editor_text_opacity),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "$opacityPct%",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                Slider(
-                    value = opacity.coerceIn(0f, 1f),
-                    onValueChange = onOpacityChange,
-                    valueRange = 0f..1f,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-                // Outline thickness & color
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.editor_text_outline_thickness),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = if (outlineWidth <= 0.005f) offStr else "$outlinePct%",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                Slider(
-                    value = outlineWidth.coerceIn(0f, 0.28f),
-                    onValueChange = onOutlineWidthChange,
-                    valueRange = 0f..0.28f,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                CompactColorSwatches(
-                    selectedColor = outlineColor,
-                    active = outlineWidth > 0.005f,
-                    onSelect = { c ->
-                        onOutlineColorChange(c)
-                        if (outlineWidth <= 0.005f) onOutlineWidthChange(0.12f)
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-                // Shadow controls (Blur, Horizontal X, Vertical Y, Opacity, Color)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.editor_text_shadow),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = if (!shadowActive) offStr else "${shadowOpacityPct}%",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.editor_text_shadow_blur),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(68.dp)
-                    )
-                    Slider(
-                        value = shadowRadius.coerceIn(0f, 0.35f),
-                        onValueChange = onShadowRadiusChange,
-                        valueRange = 0f..0.35f,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = "$shadowBlurPct%",
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.width(38.dp),
-                        textAlign = TextAlign.End
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.editor_text_shadow_offset_x),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(68.dp)
-                    )
-                    Slider(
-                        value = shadowOffsetX.coerceIn(-0.40f, 0.40f),
-                        onValueChange = onShadowOffsetXChange,
-                        valueRange = -0.40f..0.40f,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = if (shadowDxPct > 0) "+$shadowDxPct" else "$shadowDxPct",
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.width(38.dp),
-                        textAlign = TextAlign.End
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.editor_text_shadow_offset_y),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(68.dp)
-                    )
-                    Slider(
-                        value = shadowOffsetY.coerceIn(-0.40f, 0.40f),
-                        onValueChange = onShadowOffsetYChange,
-                        valueRange = -0.40f..0.40f,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = if (shadowDyPct > 0) "+$shadowDyPct" else "$shadowDyPct",
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.width(38.dp),
-                        textAlign = TextAlign.End
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.editor_text_opacity),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(68.dp)
-                    )
-                    Slider(
-                        value = shadowOpacity.coerceIn(0f, 1f),
-                        onValueChange = onShadowOpacityChange,
-                        valueRange = 0f..1f,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = "$shadowOpacityPct%",
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.width(38.dp),
-                        textAlign = TextAlign.End
-                    )
-                }
-                CompactColorSwatches(
-                    selectedColor = shadowColor,
-                    active = shadowActive,
-                    onSelect = { c ->
-                        onShadowColorChange(c)
-                        if (!shadowActive) {
-                            onShadowRadiusChange(0.08f)
-                            onShadowOffsetXChange(0.04f)
-                            onShadowOffsetYChange(0.04f)
-                            if (shadowOpacity <= 0.005f) onShadowOpacityChange(0.8f)
+                tabs.forEachIndexed { index, (label, isActive) ->
+                    val selected = activeTab == index
+                    Surface(
+                        onClick = { onTabChange(index) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)) else null
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (isActive) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary)
+                                )
+                            }
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1
+                            )
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-                // Gradient toggle, colors & direction
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.editor_text_gradient),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Switch(
-                        checked = gradientEnabled,
-                        onCheckedChange = onGradientEnabledChange
-                    )
+                    }
                 }
-                if (gradientEnabled) {
-                    Text(
-                        text = stringResource(R.string.editor_text_gradient_start),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    CompactColorSwatches(
-                        selectedColor = textColor,
-                        active = true,
-                        onSelect = onGradientStartColorChange,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Text(
-                        text = stringResource(R.string.editor_text_gradient_end),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    CompactColorSwatches(
-                        selectedColor = gradientEndColor,
-                        active = true,
-                        onSelect = onGradientEndColorChange,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    val dirLabels = listOf(
-                        stringResource(R.string.editor_text_gradient_horizontal),
-                        stringResource(R.string.editor_text_gradient_vertical),
-                        stringResource(R.string.editor_text_gradient_diagonal),
+            }
+            IconButton(
+                onClick = onReset,
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.RestartAlt,
+                    contentDescription = stringResource(R.string.editor_text_effects_reset),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Button(
+                onClick = onDone,
+                shape = RoundedCornerShape(16.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                modifier = Modifier.height(32.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = stringResource(R.string.editor_text_effects_done),
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1
+                )
+            }
+        }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (isLandscape) Modifier.weight(1f)
+                    else Modifier.heightIn(max = 200.dp)
+                )
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            when (activeTab) {
+                0 -> {
+                    CompactEffectSliderRow(
+                        label = stringResource(R.string.editor_text_opacity),
+                        value = opacity,
+                        valueRange = 0f..1f,
+                        formattedValue = "$opacityPct%",
+                        onValueChange = onOpacityChange,
+                        labelWidth = 60.dp,
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        dirLabels.forEachIndexed { index, label ->
+                        listOf(25, 50, 75, 100).forEach { preset ->
                             FilterChip(
                                 modifier = Modifier.weight(1f),
-                                selected = gradientDirection == index,
-                                onClick = { onGradientDirectionChange(index) },
+                                selected = opacityPct == preset,
+                                onClick = { onOpacityChange(preset / 100f) },
                                 label = {
                                     Text(
-                                        text = label,
+                                        text = "$preset%",
                                         modifier = Modifier.fillMaxWidth(),
                                         textAlign = TextAlign.Center,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        maxLines = 1
                                     )
                                 }
                             )
                         }
                     }
                 }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onReset) {
-                Text(stringResource(R.string.editor_text_effects_reset))
-            }
-        },
-        confirmButton = {
-            Button(onClick = onDismiss) {
-                Text(stringResource(R.string.editor_text_effects_done))
+                1 -> {
+                    CompactEffectSliderRow(
+                        label = stringResource(R.string.editor_text_outline_thickness),
+                        value = outlineWidth,
+                        valueRange = 0f..0.28f,
+                        formattedValue = if (!outlineActive) offStr else "$outlinePct%",
+                        onValueChange = onOutlineWidthChange,
+                        labelWidth = 60.dp,
+                    )
+                    CompactColorSwatches(
+                        selectedColor = outlineColor,
+                        active = outlineActive,
+                        onSelect = { c ->
+                            onOutlineColorChange(c)
+                            if (!outlineActive) onOutlineWidthChange(0.09f)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp)
+                    )
+                }
+                2 -> {
+                    CompactEffectSliderRow(
+                        label = stringResource(R.string.editor_text_shadow_blur),
+                        value = shadowRadius,
+                        valueRange = 0f..0.35f,
+                        formattedValue = "$shadowBlurPct%",
+                        onValueChange = onShadowRadiusChange,
+                        labelWidth = 48.dp,
+                    )
+                    CompactEffectSliderRow(
+                        label = stringResource(R.string.editor_text_shadow_x_short),
+                        value = shadowOffsetX,
+                        valueRange = -0.40f..0.40f,
+                        formattedValue = if (shadowDxPct > 0) "+$shadowDxPct" else "$shadowDxPct",
+                        onValueChange = onShadowOffsetXChange,
+                        labelWidth = 48.dp,
+                    )
+                    CompactEffectSliderRow(
+                        label = stringResource(R.string.editor_text_shadow_y_short),
+                        value = shadowOffsetY,
+                        valueRange = -0.40f..0.40f,
+                        formattedValue = if (shadowDyPct > 0) "+$shadowDyPct" else "$shadowDyPct",
+                        onValueChange = onShadowOffsetYChange,
+                        labelWidth = 48.dp,
+                    )
+                    CompactEffectSliderRow(
+                        label = stringResource(R.string.editor_text_opacity),
+                        value = shadowOpacity,
+                        valueRange = 0f..1f,
+                        formattedValue = "$shadowOpacityPct%",
+                        onValueChange = onShadowOpacityChange,
+                        labelWidth = 48.dp,
+                    )
+                    CompactColorSwatches(
+                        selectedColor = shadowColor,
+                        active = shadowActive,
+                        onSelect = { c ->
+                            onShadowColorChange(c)
+                            if (!shadowActive) {
+                                onShadowRadiusChange(0.08f)
+                                onShadowOffsetXChange(0.04f)
+                                onShadowOffsetYChange(0.04f)
+                                if (shadowOpacity <= 0.005f) onShadowOpacityChange(0.8f)
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp)
+                    )
+                }
+                else -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.editor_text_gradient),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Switch(
+                            checked = gradientEnabled,
+                            onCheckedChange = onGradientEnabledChange,
+                            modifier = Modifier.padding(end = 4.dp)
+                        )
+                        Spacer(Modifier.weight(1f))
+                        if (gradientEnabled) {
+                            listOf("H", "V", "D").forEachIndexed { index, shortLabel ->
+                                FilterChip(
+                                    selected = gradientDirection == index,
+                                    onClick = { onGradientDirectionChange(index) },
+                                    label = { Text(shortLabel, maxLines = 1) }
+                                )
+                            }
+                        }
+                    }
+                    if (gradientEnabled) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.editor_text_gradient_start),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.width(64.dp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            CompactColorSwatches(
+                                selectedColor = textColor,
+                                active = true,
+                                onSelect = onGradientStartColorChange,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.editor_text_gradient_end),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.width(64.dp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            CompactColorSwatches(
+                                selectedColor = gradientEndColor,
+                                active = true,
+                                onSelect = onGradientEndColorChange,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
             }
         }
-    )
+    }
 }
+
+@Composable
+private fun CanvasEyedropperOverlay(
+    session: EyedropperSession,
+    onSample: (Int, Offset) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val imgBitmap = remember(session.snapshot) { session.snapshot.asImageBitmap() }
+    val latestColor by androidx.compose.runtime.rememberUpdatedState(session.currentColor)
+
+    Canvas(
+        modifier = modifier
+            .pointerInput(session.snapshot) {
+                fun sampleAt(offset: Offset) {
+                    val w = size.width.coerceAtLeast(1)
+                    val h = size.height.coerceAtLeast(1)
+                    val bmp = session.snapshot
+                    val bx = (offset.x / w * bmp.width).toInt().coerceIn(0, bmp.width - 1)
+                    val by = (offset.y / h * bmp.height).toInt().coerceIn(0, bmp.height - 1)
+                    val px = bmp.getPixel(bx, by)
+                    val nextColor = if (android.graphics.Color.alpha(px) > 10) {
+                        px or -0x1000000
+                    } else {
+                        latestColor
+                    }
+                    onSample(nextColor, Offset(offset.x.coerceIn(0f, w.toFloat()), offset.y.coerceIn(0f, h.toFloat())))
+                }
+                detectTapGestures { offset -> sampleAt(offset) }
+            }
+            .pointerInput(session.snapshot) {
+                fun sampleAt(offset: Offset) {
+                    val w = size.width.coerceAtLeast(1)
+                    val h = size.height.coerceAtLeast(1)
+                    val bmp = session.snapshot
+                    val bx = (offset.x / w * bmp.width).toInt().coerceIn(0, bmp.width - 1)
+                    val by = (offset.y / h * bmp.height).toInt().coerceIn(0, bmp.height - 1)
+                    val px = bmp.getPixel(bx, by)
+                    val nextColor = if (android.graphics.Color.alpha(px) > 10) {
+                        px or -0x1000000
+                    } else {
+                        latestColor
+                    }
+                    onSample(nextColor, Offset(offset.x.coerceIn(0f, w.toFloat()), offset.y.coerceIn(0f, h.toFloat())))
+                }
+                detectDragGestures(
+                    onDragStart = { offset -> sampleAt(offset) },
+                    onDrag = { change, _ ->
+                        change.consume()
+                        sampleAt(change.position)
+                    }
+                )
+            }
+    ) {
+        val touch = session.touchPos ?: return@Canvas
+        val bmp = session.snapshot
+        val bx = (touch.x / size.width.coerceAtLeast(1f) * bmp.width).toInt().coerceIn(0, bmp.width - 1)
+        val by = (touch.y / size.height.coerceAtLeast(1f) * bmp.height).toInt().coerceIn(0, bmp.height - 1)
+
+        // Precision crosshair at touch position
+        drawCircle(color = Color.Black, radius = 12.dp.toPx(), center = touch, style = Stroke(width = 3.dp.toPx()))
+        drawCircle(color = Color.White, radius = 12.dp.toPx(), center = touch, style = Stroke(width = 1.5.dp.toPx()))
+
+        // Floating magnified loupe (104.dp diameter)
+        val loupeDiameterPx = 104.dp.toPx()
+        val loupeRadius = loupeDiameterPx / 2f
+        val verticalOffset = 96.dp.toPx()
+        val loupeCenterY = if (touch.y < 140.dp.toPx()) {
+            (touch.y + verticalOffset).coerceAtMost(size.height - loupeRadius - 8.dp.toPx())
+        } else {
+            (touch.y - verticalOffset).coerceAtLeast(loupeRadius + 8.dp.toPx())
+        }
+        val loupeCenterX = touch.x.coerceIn(loupeRadius + 8.dp.toPx(), (size.width - loupeRadius - 8.dp.toPx()).coerceAtLeast(loupeRadius + 8.dp.toPx()))
+        val loupeCenter = Offset(loupeCenterX, loupeCenterY)
+
+        // Sample 27x27 pixel patch centered around (bx, by)
+        val patchSize = 27
+        val halfPatch = patchSize / 2
+        val srcLeft = (bx - halfPatch).coerceIn(0, (bmp.width - patchSize).coerceAtLeast(0))
+        val srcTop = (by - halfPatch).coerceIn(0, (bmp.height - patchSize).coerceAtLeast(0))
+        val srcW = patchSize.coerceAtMost(bmp.width - srcLeft).coerceAtLeast(1)
+        val srcH = patchSize.coerceAtMost(bmp.height - srcTop).coerceAtLeast(1)
+
+        val clipCircle = Path().apply {
+            addOval(
+                androidx.compose.ui.geometry.Rect(
+                    loupeCenter.x - loupeRadius,
+                    loupeCenter.y - loupeRadius,
+                    loupeCenter.x + loupeRadius,
+                    loupeCenter.y + loupeRadius
+                )
+            )
+        }
+        // Background fill for transparent margins inside loupe
+        drawCircle(color = Color(0xFF1F1F1F), radius = loupeRadius, center = loupeCenter)
+        clipPath(clipCircle) {
+            drawImage(
+                image = imgBitmap,
+                srcOffset = IntOffset(srcLeft, srcTop),
+                srcSize = IntSize(srcW, srcH),
+                dstOffset = IntOffset((loupeCenter.x - loupeRadius).roundToInt(), (loupeCenter.y - loupeRadius).roundToInt()),
+                dstSize = IntSize(loupeDiameterPx.roundToInt(), loupeDiameterPx.roundToInt()),
+                filterQuality = FilterQuality.None,
+            )
+            val pixelStepX = loupeDiameterPx / srcW.toFloat()
+            val pixelStepY = loupeDiameterPx / srcH.toFloat()
+            val targetPxLeft = loupeCenter.x - loupeRadius + (bx - srcLeft) * pixelStepX
+            val targetPxTop = loupeCenter.y - loupeRadius + (by - srcTop) * pixelStepY
+            drawRect(
+                color = Color.Black,
+                topLeft = Offset(targetPxLeft, targetPxTop),
+                size = Size(pixelStepX, pixelStepY),
+                style = Stroke(width = 2.5.dp.toPx())
+            )
+            drawRect(
+                color = Color.White,
+                topLeft = Offset(targetPxLeft, targetPxTop),
+                size = Size(pixelStepX, pixelStepY),
+                style = Stroke(width = 1.2.dp.toPx())
+            )
+        }
+
+        // Crisp outer sampled color ring with borders
+        drawCircle(
+            color = Color.Black,
+            radius = loupeRadius + 3.dp.toPx(),
+            center = loupeCenter,
+            style = Stroke(width = 8.dp.toPx())
+        )
+        drawCircle(
+            color = Color(session.currentColor),
+            radius = loupeRadius + 2.dp.toPx(),
+            center = loupeCenter,
+            style = Stroke(width = 6.dp.toPx())
+        )
+        drawCircle(
+            color = Color.White,
+            radius = loupeRadius - 1.dp.toPx(),
+            center = loupeCenter,
+            style = Stroke(width = 1.5.dp.toPx())
+        )
+    }
+}
+
+@Composable
+private fun EyedropperBottomBar(
+    currentColor: Int,
+    isLandscape: Boolean,
+    onCancel: () -> Unit,
+    onOpenRgbHsv: () -> Unit,
+    onApply: () -> Unit,
+) {
+    val r = android.graphics.Color.red(currentColor)
+    val g = android.graphics.Color.green(currentColor)
+    val b = android.graphics.Color.blue(currentColor)
+    val hex = String.format("#%02X%02X%02X", r, g, b)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (isLandscape) Modifier.fillMaxHeight() else Modifier)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = if (isLandscape) Arrangement.Center else Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color(currentColor))
+                    .border(2.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "$hex  ·  R:$r G:$g B:$b",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = stringResource(R.string.editor_eyedropper_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (isLandscape) Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onCancel) {
+                Text(stringResource(R.string.action_cancel), maxLines = 1)
+            }
+            Spacer(Modifier.weight(1f))
+            OutlinedButton(
+                onClick = onOpenRgbHsv,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                modifier = Modifier.height(36.dp)
+            ) {
+                Text(stringResource(R.string.editor_eyedropper_tune), maxLines = 1)
+            }
+            Button(
+                onClick = onApply,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                modifier = Modifier.height(36.dp)
+            ) {
+                Text(stringResource(R.string.editor_color_picker_apply), maxLines = 1)
+            }
+        }
+    }
+}
+
 
 @Composable
 private fun SaveAsDialog(

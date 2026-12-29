@@ -304,6 +304,26 @@ class EditorCanvasView(context: Context) : View(context) {
         notifyHistoryChanged()
     }
 
+    fun captureVisualSnapshot(): Bitmap? {
+        val w = width
+        val h = height
+        if (w <= 0 || h <= 0) return null
+        val bmp = runCatching { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return null
+        val prevSelected = selectedTextId
+        val prevStraightening = isStraightening
+        try {
+            selectedTextId = null
+            isStraightening = false
+            val c = Canvas(bmp)
+            c.drawColor(Color.TRANSPARENT)
+            onDraw(c)
+        } finally {
+            selectedTextId = prevSelected
+            isStraightening = prevStraightening
+        }
+        return bmp
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (comparingOriginal) {
