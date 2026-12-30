@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- App & General -->
-    <string name="app_name">Iris Gallery Mod</string>
+    <string name="app_name">Gallery</string>
     <string name="app_description">Pure offline, botanical-inspired Android media gallery</string>
     <string name="version_format">Version %1$s (Build %2$d)</string>
 
@@ -1122,4 +1122,7 @@
     <string name="editor_eyedropper_tune">RGB/HSV</string>
     <string name="editor_text_shadow_x_short">X</string>
     <string name="editor_text_shadow_y_short">Y</string>
+    <string name="settings_hidden_pin_lock_title">PIN Lock for Show hidden</string>
+    <string name="settings_hidden_pin_lock_desc">Require PIN to show hidden files without locking the whole app</string>
+    <string name="settings_remove_pin">Remove PIN</string>
 </resources>

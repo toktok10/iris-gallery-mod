@@ -218,6 +218,7 @@ data class SettingsState(
     val biometricLockEnabled: Boolean = true,
     val vaultHideFromStorage: Boolean = true,
     val appLockEnabled: Boolean = false,
+    val hiddenItemsPinLockEnabled: Boolean = false,
     val appLockPinHash: String = "",
     val appLockPinSalt: String = "",
     val appLockFailedAttempts: Int = 0,
@@ -253,6 +254,7 @@ data class SettingsState(
     val autoBackupConsecutiveFailures: Int = 0,
 ) {
     val hasPin: Boolean get() = appLockPinHash.isNotEmpty()
+    val isHiddenPinLockActive: Boolean get() = hasPin && hiddenItemsPinLockEnabled
 }
 
 class SettingsPreferences(context: Context) {
@@ -365,6 +367,7 @@ class SettingsPreferences(context: Context) {
     fun setBiometricLockEnabled(enabled: Boolean) = update { copy(biometricLockEnabled = enabled) }
     fun setVaultHideFromStorage(enabled: Boolean) = update { copy(vaultHideFromStorage = enabled) }
     fun setAppLockEnabled(enabled: Boolean) = update { copy(appLockEnabled = enabled) }
+    fun setHiddenItemsPinLockEnabled(enabled: Boolean) = update { copy(hiddenItemsPinLockEnabled = enabled) }
     fun setAppLockBiometricsEnabled(enabled: Boolean) = update { copy(appLockBiometricsEnabled = enabled) }
     fun setConfirmDelete(enabled: Boolean) {
         DeleteSessionState.reset()
@@ -455,14 +458,19 @@ class SettingsPreferences(context: Context) {
     /** PBKDF2 iteration count for new PIN hashes. */
     private val pinPbkdf2Iterations = 120_000
 
-    fun setPin(pin: String) {
+    fun setPin(
+        pin: String,
+        enableAppLock: Boolean = true,
+        enableHiddenLock: Boolean? = null,
+    ) {
         val salt = java.util.UUID.randomUUID().toString()
         val hash = hashPin(pin, salt) ?: legacyHashPin(pin, salt)
         update {
             copy(
                 appLockPinHash = hash,
                 appLockPinSalt = salt,
-                appLockEnabled = true,
+                appLockEnabled = enableAppLock,
+                hiddenItemsPinLockEnabled = enableHiddenLock ?: hiddenItemsPinLockEnabled,
                 appLockFailedAttempts = 0,
                 appLockLockoutUntil = 0L,
             )
@@ -525,6 +533,7 @@ class SettingsPreferences(context: Context) {
                 appLockPinHash = "",
                 appLockPinSalt = "",
                 appLockEnabled = false,
+                hiddenItemsPinLockEnabled = false,
                 appLockFailedAttempts = 0,
                 appLockLockoutUntil = 0L,
             )
@@ -560,6 +569,7 @@ class SettingsPreferences(context: Context) {
                 appLockPinHash = current.appLockPinHash,
                 appLockPinSalt = current.appLockPinSalt,
                 appLockEnabled = current.appLockEnabled,
+                hiddenItemsPinLockEnabled = current.hiddenItemsPinLockEnabled,
                 autoBackupEnabled = current.autoBackupEnabled,
                 autoBackupTreeUri = current.autoBackupTreeUri,
                 autoBackupFolderLabel = current.autoBackupFolderLabel,
@@ -583,6 +593,7 @@ class SettingsPreferences(context: Context) {
                 appLockPinHash = current.appLockPinHash,
                 appLockPinSalt = current.appLockPinSalt,
                 appLockEnabled = current.appLockEnabled,
+                hiddenItemsPinLockEnabled = current.hiddenItemsPinLockEnabled,
                 appLockFailedAttempts = current.appLockFailedAttempts,
                 appLockLockoutUntil = current.appLockLockoutUntil,
                 firstLaunchLanguageSetupDone = current.firstLaunchLanguageSetupDone,
@@ -707,6 +718,10 @@ class SettingsPreferences(context: Context) {
             biometricLockEnabled = prefs.getBoolean("biometric_lock_enabled", true),
             vaultHideFromStorage = prefs.getBoolean("vault_hide_from_storage", true),
             appLockEnabled = prefs.getBoolean("app_lock_enabled", false),
+            hiddenItemsPinLockEnabled = prefs.getBoolean(
+                "hidden_items_pin_lock_enabled",
+                prefs.getString("app_lock_pin_hash", "").orEmpty().isNotEmpty()
+            ),
             appLockPinHash = prefs.getString("app_lock_pin_hash", "").orEmpty(),
             appLockPinSalt = prefs.getString("app_lock_pin_salt", "").orEmpty(),
             appLockFailedAttempts = prefs.getInt("app_lock_failed_attempts", 0),
@@ -811,6 +826,7 @@ class SettingsPreferences(context: Context) {
             .putBoolean("biometric_lock_enabled", state.biometricLockEnabled)
             .putBoolean("vault_hide_from_storage", state.vaultHideFromStorage)
             .putBoolean("app_lock_enabled", state.appLockEnabled)
+            .putBoolean("hidden_items_pin_lock_enabled", state.hiddenItemsPinLockEnabled)
             .putString("app_lock_pin_hash", state.appLockPinHash)
             .putString("app_lock_pin_salt", state.appLockPinSalt)
             .putInt("app_lock_failed_attempts", state.appLockFailedAttempts)

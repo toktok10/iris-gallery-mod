@@ -209,8 +209,10 @@ fun SettingsScreen(
     )
     var showResetDialog by remember { mutableStateOf(false) }
     var showSetPinDialog by remember { mutableStateOf(false) }
+    var pinSetupTarget by remember { mutableStateOf("app") }
     var showChangePinDialog by remember { mutableStateOf(false) }
     var showDisablePinDialog by remember { mutableStateOf(false) }
+    var pinDisableTarget by remember { mutableStateOf("all") }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showDateFormatDialog by remember { mutableStateOf(false) }
     var showViewerHeaderDialog by remember { mutableStateOf(false) }
@@ -2350,8 +2352,14 @@ fun SettingsScreen(
                 settings = settings,
                 preferences = preferences,
                 matches = privacyMatches,
-                onOpenSetPin = { showSetPinDialog = true },
-                onOpenDisablePin = { showDisablePinDialog = true },
+                onOpenSetPin = { target ->
+                    pinSetupTarget = target
+                    showSetPinDialog = true
+                },
+                onOpenDisablePin = { target ->
+                    pinDisableTarget = target
+                    showDisablePinDialog = true
+                },
                 onOpenChangePin = { showChangePinDialog = true },
                 onOpenSecureSharing = { showSecureSharingDialog = true },
             )
@@ -2509,7 +2517,11 @@ fun SettingsScreen(
         PinSetupBottomSheet(
             onDismiss = { showSetPinDialog = false },
             onPinConfirmed = { pin ->
-                preferences.setPin(pin)
+                if (pinSetupTarget == "hidden") {
+                    preferences.setPin(pin, enableAppLock = false, enableHiddenLock = true)
+                } else {
+                    preferences.setPin(pin, enableAppLock = true, enableHiddenLock = settings.hiddenItemsPinLockEnabled)
+                }
                 showSetPinDialog = false
                 Toast.makeText(context, context.getString(R.string.toast_pin_enabled), Toast.LENGTH_SHORT).show()
             }
@@ -2521,7 +2533,11 @@ fun SettingsScreen(
             onDismiss = { showChangePinDialog = false },
             onVerifyOldPin = { pin -> preferences.verifyPin(pin) },
             onNewPinConfirmed = { pin ->
-                preferences.setPin(pin)
+                preferences.setPin(
+                    pin,
+                    enableAppLock = settings.appLockEnabled,
+                    enableHiddenLock = settings.hiddenItemsPinLockEnabled
+                )
                 showChangePinDialog = false
                 Toast.makeText(context, context.getString(R.string.toast_pin_changed), Toast.LENGTH_SHORT).show()
             }
@@ -2533,7 +2549,23 @@ fun SettingsScreen(
             onDismiss = { showDisablePinDialog = false },
             onVerifyPin = { pin -> preferences.verifyPin(pin) },
             onSuccess = {
-                preferences.removePin()
+                when (pinDisableTarget) {
+                    "app" -> {
+                        if (settings.hiddenItemsPinLockEnabled) {
+                            preferences.setAppLockEnabled(false)
+                        } else {
+                            preferences.removePin()
+                        }
+                    }
+                    "hidden" -> {
+                        if (settings.appLockEnabled) {
+                            preferences.setHiddenItemsPinLockEnabled(false)
+                        } else {
+                            preferences.removePin()
+                        }
+                    }
+                    else -> preferences.removePin()
+                }
                 showDisablePinDialog = false
                 Toast.makeText(context, context.getString(R.string.toast_pin_disabled), Toast.LENGTH_SHORT).show()
             }
@@ -3384,7 +3416,10 @@ private fun rememberPrivacySearchMatches(
         arrayOf(
             stringResource(R.string.settings_app_lock_title),
             stringResource(R.string.settings_app_lock_desc),
+            stringResource(R.string.settings_hidden_pin_lock_title),
+            stringResource(R.string.settings_hidden_pin_lock_desc),
             stringResource(R.string.settings_change_pin),
+            stringResource(R.string.settings_remove_pin),
             stringResource(R.string.settings_biometric_unlock_title),
             stringResource(R.string.settings_biometric_unlock_desc),
         )
@@ -3489,8 +3524,8 @@ private fun SettingsPrivacySecurityCard(
     settings: SettingsState,
     preferences: SettingsPreferences,
     matches: PrivacySearchMatches,
-    onOpenSetPin: () -> Unit,
-    onOpenDisablePin: () -> Unit,
+    onOpenSetPin: (String) -> Unit,
+    onOpenDisablePin: (String) -> Unit,
     onOpenChangePin: () -> Unit,
     onOpenSecureSharing: () -> Unit,
 ) {
@@ -3528,11 +3563,11 @@ private fun SettingsPrivacySecurityCard(
                                 if (settings.hasPin) {
                                     preferences.setAppLockEnabled(true)
                                 } else {
-                                    onOpenSetPin()
+                                    onOpenSetPin("app")
                                 }
                             } else {
                                 if (settings.hasPin) {
-                                    onOpenDisablePin()
+                                    onOpenDisablePin("app")
                                 } else {
                                     preferences.setAppLockEnabled(false)
                                 }
@@ -3540,12 +3575,46 @@ private fun SettingsPrivacySecurityCard(
                         }
                     )
 
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_hidden_pin_lock_title),
+                        subtitle = stringResource(R.string.settings_hidden_pin_lock_desc),
+                        checked = settings.isHiddenPinLockActive,
+                        onCheckedChange = { isChecked ->
+                            if (isChecked) {
+                                if (settings.hasPin) {
+                                    preferences.setHiddenItemsPinLockEnabled(true)
+                                } else {
+                                    onOpenSetPin("hidden")
+                                }
+                            } else {
+                                if (settings.hasPin) {
+                                    onOpenDisablePin("hidden")
+                                } else {
+                                    preferences.setHiddenItemsPinLockEnabled(false)
+                                }
+                            }
+                        }
+                    )
+
                     if (settings.hasPin) {
-                        OutlinedButton(
-                            onClick = onOpenChangePin,
-                            modifier = Modifier.fillMaxWidth()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(stringResource(R.string.settings_change_pin))
+                            OutlinedButton(
+                                onClick = onOpenChangePin,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(stringResource(R.string.settings_change_pin), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            OutlinedButton(
+                                onClick = { onOpenDisablePin("all") },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(stringResource(R.string.settings_remove_pin), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
 
                         if (isBiometricHardwareAvailable(context)) {

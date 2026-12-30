@@ -654,6 +654,9 @@ internal fun ZoomablePhoto(
         }
     }
 
+    var isOneFingerZoomActive by remember(image.id) { mutableStateOf(false) }
+    var lastOneFingerZoomTime by remember(image.id) { androidx.compose.runtime.mutableLongStateOf(0L) }
+
     Box(Modifier.fillMaxSize().clipToBounds()) {
         Canvas(
             modifier = Modifier
@@ -661,7 +664,11 @@ internal fun ZoomablePhoto(
                 .onSizeChanged { containerSize = it }
                 .pointerInput(image.id, doubleTapZoomLevel, multiStageZoom) {
                     detectTapGestures(
-                        onTap = { onTap() },
+                        onTap = {
+                            if (!isOneFingerZoomActive && SystemClock.uptimeMillis() - lastOneFingerZoomTime > 450L) {
+                                onTap()
+                            }
+                        },
                         onDoubleTap = { tapPos ->
                             coroutineScope.launch {
                                 activeFlingJob?.cancel()
@@ -725,9 +732,14 @@ internal fun ZoomablePhoto(
                 }
                 .pointerInput(image.id, pinchToRotate) {
                     val touchSlop = viewConfiguration.touchSlop
+                    val doubleTapTimeoutMs = viewConfiguration.doubleTapTimeoutMillis.coerceAtLeast(300L)
+                    val doubleTapMaxDist = (touchSlop * 5f).coerceAtLeast(100f)
+                    var lastTapUpTime = 0L
+                    var lastTapPos = Offset.Zero
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         if (down.position.y >= size.height - bottomSystemGestureDeadzonePx(view, bottomMinDeadzonePx)) {
+                            lastTapUpTime = 0L
                             return@awaitEachGesture
                         }
 
@@ -740,6 +752,15 @@ internal fun ZoomablePhoto(
                         var gestureScale = scaleAnim.value
                         var gestureOffsetX = offsetXAnim.value
                         var gestureOffsetY = offsetYAnim.value
+                        val isDoubleTapCandidate = lastTapUpTime > 0L &&
+                            (down.uptimeMillis - lastTapUpTime) <= doubleTapTimeoutMs &&
+                            (down.position - lastTapPos).getDistance() <= doubleTapMaxDist
+                        var isOneFingerZooming = false
+                        val oneFingerZoomFocal = down.position
+                        var oneFingerZoomStartY = down.position.y
+                        var oneFingerZoomStartScale = gestureScale
+                        var oneFingerZoomStartOffset = Offset(gestureOffsetX, gestureOffsetY)
+                        var maxDownDist = 0f
                         var totalDragY = 0f
                         var totalDragX = 0f
                         var singleFingerPanDistance = 0f
@@ -763,6 +784,64 @@ internal fun ZoomablePhoto(
                             val pointersDown = pressedChanges.size
                             if (pointersDown >= 2) {
                                 hadMultiTouch = true
+                                if (isOneFingerZooming) {
+                                    isOneFingerZooming = false
+                                    isOneFingerZoomActive = false
+                                    lastOneFingerZoomTime = SystemClock.uptimeMillis()
+                                }
+                            }
+                            if (pointersDown == 1 && !hadMultiTouch) {
+                                val primary = pressedChanges.first()
+                                maxDownDist = maxOf(maxDownDist, (primary.position - down.position).getDistance())
+                                if (isDoubleTapCandidate && !isRotating) {
+                                    if (!isOneFingerZooming) {
+                                        if (abs(primary.position.y - down.position.y) >= touchSlop) {
+                                            isOneFingerZooming = true
+                                            isOneFingerZoomActive = true
+                                            lastOneFingerZoomTime = SystemClock.uptimeMillis()
+                                            oneFingerZoomStartY = primary.position.y
+                                            oneFingerZoomStartScale = gestureScale
+                                            oneFingerZoomStartOffset = Offset(gestureOffsetX, gestureOffsetY)
+                                            if (isDismissDragging) {
+                                                isDismissDragging = false
+                                                onDismissRelease(0f)
+                                            }
+                                        }
+                                    }
+                                    if (isOneFingerZooming) {
+                                        val dragY = primary.position.y - oneFingerZoomStartY
+                                        val zoomFactor = kotlin.math.exp(dragY * 0.0055f)
+                                        val limitScale = maxZoomScale()
+                                        val calculatedScale = (oneFingerZoomStartScale * zoomFactor).coerceIn(1f, limitScale)
+                                        val nextScale = if (calculatedScale < 1.02f) 1f else calculatedScale
+                                        val nextOffset = if (containerSize != IntSize.Zero) {
+                                            val center = Offset(containerSize.width / 2f, containerSize.height / 2f)
+                                            val effectiveZoom = nextScale / oneFingerZoomStartScale.coerceAtLeast(0.01f)
+                                            val focalOffset = oneFingerZoomStartOffset + (oneFingerZoomFocal - center - oneFingerZoomStartOffset) * (1f - effectiveZoom)
+                                            clampOffset(focalOffset, nextScale)
+                                        } else {
+                                            Offset.Zero
+                                        }
+                                        gestureScale = nextScale
+                                        gestureOffsetX = nextOffset.x
+                                        gestureOffsetY = nextOffset.y
+                                        val snapScale = gestureScale
+                                        val snapX = gestureOffsetX
+                                        val snapY = gestureOffsetY
+                                        snapJob?.cancel()
+                                        snapJob = coroutineScope.launch {
+                                            offsetXAnim.updateBounds(null, null)
+                                            offsetYAnim.updateBounds(null, null)
+                                            scaleAnim.snapTo(snapScale)
+                                            offsetXAnim.snapTo(snapX)
+                                            offsetYAnim.snapTo(snapY)
+                                        }
+                                        lastOneFingerZoomTime = SystemClock.uptimeMillis()
+                                        onZoomChanged(snapScale > 1.01f)
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                    continue
+                                }
                             }
                             if (pointersDown == 1 && gestureScale > 1.01f) {
                                 val primary = pressedChanges.first()
@@ -866,12 +945,33 @@ internal fun ZoomablePhoto(
                             }
                         } while (event.changes.any { it.pressed })
 
+                        val upTime = SystemClock.uptimeMillis()
+                        if (isOneFingerZooming) {
+                            isOneFingerZoomActive = false
+                            lastOneFingerZoomTime = upTime
+                            lastTapUpTime = 0L
+                        } else if (
+                            !isDoubleTapCandidate &&
+                            !hadMultiTouch &&
+                            !panStarted &&
+                            !isDismissDragging &&
+                            !isSwipeUpDetected &&
+                            !isRotating &&
+                            maxDownDist < touchSlop &&
+                            (upTime - down.uptimeMillis) < 300L
+                        ) {
+                            lastTapUpTime = upTime
+                            lastTapPos = down.position
+                        } else {
+                            lastTapUpTime = 0L
+                        }
+
                         if (isDismissDragging) {
                             onDismissRelease(releaseVelocityY)
                         }
 
                         // Smooth inertial fling deceleration when lifting a finger after panning a zoomed image.
-                        if (panStarted && !hadMultiTouch && gestureScale > 1.01f && !isRotating) {
+                        if (!isOneFingerZooming && panStarted && !hadMultiTouch && gestureScale > 1.01f && !isRotating) {
                             val velocity = velocityTracker.calculateVelocity()
                             val vx = velocity.x.takeIf { it.isFinite() } ?: 0f
                             val vy = velocity.y.takeIf { it.isFinite() } ?: 0f

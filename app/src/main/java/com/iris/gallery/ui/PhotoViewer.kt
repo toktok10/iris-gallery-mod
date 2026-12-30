@@ -1130,7 +1130,17 @@ internal fun PhotoViewer(
                     }
                 }
             }
-            Column(modifier = Modifier.weight(1f).padding(horizontal = 8.dp)) {
+            val canRenameFromHeader = !isInTrash && (isLocked || current.id > 0)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .then(
+                        if (canRenameFromHeader) Modifier.clickable { showRenameDialog = true }
+                        else Modifier
+                    )
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
                 if (primaryHeaderText.isNotBlank()) {
                     Text(primaryHeaderText, color = Color.White, style = MaterialTheme.typography.titleMedium,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)

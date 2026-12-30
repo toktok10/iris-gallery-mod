@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- App & General -->
-    <string name="app_name">Iris Gallery Mod</string>
+    <string name="app_name">Gallery</string>
     <string name="app_description">纯离线、植物灵感设计的 Android 媒体相册</string>
     <string name="version_format">版本 %1$s (构建号 %2$d)</string>
 

@@ -2961,7 +2961,7 @@ internal fun GalleryScaffold(
             groupDirectSubfolders = settings.groupDirectSubfolders,
             hierarchyDepth = settings.albumHierarchyDepth,
             showHiddenItems = settings.showHiddenItems,
-            hasPinLock = settings.hasPin,
+            hasPinLock = settings.isHiddenPinLockActive,
             onViewModeChange = { settingsPreferences.setAlbumsViewMode(it) },
             onGroupDirectSubfoldersChange = {
                 settingsPreferences.setGroupDirectSubfolders(it)
@@ -2973,7 +2973,7 @@ internal fun GalleryScaffold(
                 selectedFolderClusterPath = null
             },
             onToggleShowHiddenItems = { show ->
-                if (show && settings.hasPin) {
+                if (show && settings.isHiddenPinLockActive) {
                     showAlbumsViewOptionsDialog = false
                 }
                 onToggleShowHiddenItems(show)

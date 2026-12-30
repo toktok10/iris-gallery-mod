@@ -1064,7 +1064,7 @@ internal fun GalleryApp(
                         onToggleShowHiddenItems = { show ->
                             if (!show) {
                                 settingsPreferences.setShowHiddenItems(false)
-                            } else if (settings.hasPin) {
+                            } else if (settings.isHiddenPinLockActive) {
                                 showHiddenPinPrompt = true
                             } else if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
                                 showHiddenAccessDialog = true
